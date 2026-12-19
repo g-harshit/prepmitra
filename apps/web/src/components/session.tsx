@@ -148,7 +148,7 @@ function SignIn({ config, onSignedIn }: { config: PublicConfig; onSignedIn: (use
           )}
           <ErrorNotice message={error} />
         </div>
-        <p className="hint">Works for UPSC CSE Prelims, GS Paper 1. More exams are on the way.</p>
+        <p className="hint">You choose your exam after signing in. More exams are being added.</p>
       </div>
       <div className="flex justify-center md:justify-end">
         <ExampleSheet />
