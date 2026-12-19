@@ -36,21 +36,24 @@ service. Expect to fix things when you first switch them on.
 
 ## Run it locally
 
-You need [uv](https://docs.astral.sh/uv/), Node.js 22 with [pnpm](https://pnpm.io/), and Docker
-for PostgreSQL.
+One command installs what is missing, sets up a local database and starts everything:
 
 ```bash
-cp .env.example .env      # then set SESSION_SECRET
-make setup                # install, start PostgreSQL, create tables, load exam settings
-make dev                  # API on :8000, worker, web app on :3000
+bash run-local.sh
 ```
 
-Open http://localhost:3000 and choose "Continue as local developer".
+Open http://localhost:3000 and choose "Continue as local developer". Sample PDFs to upload are
+written to `.data/samples/`. Stop with Ctrl+C.
 
-No real mock paper to hand? `make sample` writes sample PDFs to `.data/samples/`.
+While it runs, the script checks GitHub every 30 seconds. When `main` has new commits it pulls
+them, reinstalls, updates the database and restarts the app. It never overwrites files you have
+edited: it tells you and waits. Use `bash run-local.sh --no-watch` to switch this off.
 
-**Without Docker:** set `DATABASE_URL=sqlite:///.data/prepmitra.db` in `.env`, run `mkdir -p .data`,
-then `make install migrate seed` and `make dev`.
+The script uses a SQLite file and local file storage, so Docker is not needed. It installs `uv`,
+Node.js and `pnpm` with Homebrew when they are missing.
+
+**With PostgreSQL instead:** copy `.env.example` to `.env`, set `SESSION_SECRET`, then run
+`make setup` and `make dev`. This needs Docker.
 
 ### Settings in `.env`
 
