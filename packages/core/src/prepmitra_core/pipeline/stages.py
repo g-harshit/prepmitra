@@ -11,6 +11,8 @@ Order of work for one mock:
 
 from __future__ import annotations
 
+import logging
+
 from prepmitra_ai import AIError, TagChoice
 from sqlalchemy import select
 
@@ -49,6 +51,8 @@ TAG_BATCH = 20
 KEY_AGREE, KEY_DISAGREE = 0.9, 0.4
 # Answers and key entries below this are highlighted for the user to check.
 LOW_CONFIDENCE = 0.7
+
+log = logging.getLogger("prepmitra.pipeline")
 
 
 def _file(mock: Mock, kind: str) -> MockFile | None:
@@ -432,6 +436,9 @@ def _generate_key(ctx: PipelineContext, mock: Mock, questions: list[Question]) -
 # ---------- stage: tagging ----------
 
 
+NOT_TAGGED_NOTE = "questions could not be tagged with a topic."
+
+
 def run_tag(ctx: PipelineContext, mock: Mock) -> None:
     if ctx.ai is None:
         return
@@ -455,7 +462,14 @@ def run_tag(ctx: PipelineContext, mock: Mock) -> None:
     subtopic_by_slug = {t.slug: t for t in subtopics}
     type_by_slug = {t.slug: t for t in types}
 
-    questions = [q for q in mock.questions if not q.excluded]
+    # Only questions that still need a tag, so running the analysis again on a
+    # report does not pay twice for the ones already sorted.
+    questions = [
+        q
+        for q in mock.questions
+        if not q.excluded and (q.topic_id is None or q.question_type_id is None)
+    ]
+    mock.notes = [n for n in (mock.notes or []) if not n.endswith(NOT_TAGGED_NOTE)]
     untagged = 0
     for batch in chunks(questions, TAG_BATCH):
         try:
@@ -465,7 +479,8 @@ def run_tag(ctx: PipelineContext, mock: Mock) -> None:
                 subtopic_choices,
                 type_choices,
             )
-        except AIError:
+        except AIError as exc:
+            log.warning("Tagging %d questions of mock %s failed: %s", len(batch), mock.id, exc)
             untagged += len(batch)
             continue
         ctx.log_usage(mock.id, result.usage)
@@ -480,7 +495,7 @@ def run_tag(ctx: PipelineContext, mock: Mock) -> None:
             question.topic_id = subtopic.id if subtopic else None
             question.question_type_id = qtype.id if qtype else None
     if untagged:
-        add_note(mock, f"{untagged} questions could not be tagged with a topic.")
+        add_note(mock, f"{untagged} {NOT_TAGGED_NOTE}")
 
 
 # ---------- stage: finalize ----------

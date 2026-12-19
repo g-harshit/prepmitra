@@ -109,6 +109,7 @@ def build_report(mock: Mock) -> dict[str, Any]:
         "excluded": sum(1 for r in results if r.excluded),
         "flagged_key_answers": flagged_key,
         "tagged": tagged,
+        "untagged": sum(1 for r in results if not r.excluded and not r.topic),
         "by_topic": _groups(by_topic) if tagged else [],
         "by_subtopic": _groups(by_subtopic) if tagged else [],
         "by_question_type": _groups(by_type) if tagged else [],

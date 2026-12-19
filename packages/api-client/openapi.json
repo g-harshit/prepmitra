@@ -1658,6 +1658,50 @@
         ]
       }
     },
+    "/v1/mocks/{mock_id}/analysis/run": {
+      "post": {
+        "description": "Sort the questions that have no topic yet, then rebuild the report.\n\nFor a mock that was scored while AI was off, or where tagging failed. The\npaper, the answers and the key are kept as they are.",
+        "operationId": "run_analysis_v1_mocks__mock_id__analysis_run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mock_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mock Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Analysis",
+        "tags": [
+          "mocks"
+        ]
+      }
+    },
     "/v1/mocks/{mock_id}/key/{question_id}": {
       "patch": {
         "description": "Set the correct option for one question. The change is recorded as the user's.",

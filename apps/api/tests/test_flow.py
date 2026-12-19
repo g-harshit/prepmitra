@@ -539,3 +539,51 @@ def test_marks_can_be_read_again_from_the_answer_sheet(harness_no_ai):
     assert status(client, mock_id)["status"] == "answers_ready"
     q1 = client.get(f"/v1/mocks/{mock_id}/questions").json()[0]
     assert q1["response"]["chosen_option"] == CHOSEN[1]
+
+
+def test_analysis_can_be_run_later_on_a_mock_scored_without_ai(harness_no_ai):
+    """A mock scored with AI off gets its topic analysis later, without a new upload."""
+    from prepmitra_ai.fake import FakeProvider
+
+    harness = harness_no_ai
+    client = harness.client()
+    mock_id = create_and_start(
+        client, {"paper": build_paper(with_answers=True, pen_marks=True)}, title="Scored first"
+    )
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={"skip_undetected": True})
+    harness.work()
+    before = status(client, mock_id)
+    report = client.get(f"/v1/mocks/{mock_id}/report").json()
+    assert before["status"] == "report_ready"
+    assert report["tagged"] is False and report["untagged"] == before["counts"]["questions"]
+
+    # With AI off there is nothing to run, and the report is left alone.
+    refused = client.post(f"/v1/mocks/{mock_id}/analysis/run")
+    assert refused.status_code == 409 and "AI is switched off" in refused.json()["detail"]
+    assert status(client, mock_id)["status"] == "report_ready"
+
+    # AI is switched on (a key was added and the app restarted).
+    harness.ai = FakeProvider()
+    harness.app.state.ai = harness.ai
+    started = client.post(f"/v1/mocks/{mock_id}/analysis/run")
+    assert started.status_code == 200 and started.json()["status"] == "analyzing"
+    harness.work()
+
+    after = status(client, mock_id)
+    report = client.get(f"/v1/mocks/{mock_id}/report").json()
+    assert after["status"] == "report_ready" and after["score"] == before["score"]
+    assert report["tagged"] is True and report["untagged"] == 0
+    assert report["by_topic"] and report["by_question_type"]
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    wrong = [q for q in questions if q["outcome"] == "wrong"]
+    assert wrong and all(q["has_explanation"] for q in wrong)
+
+    # Running it again asks the model about nothing: every question is already sorted.
+    calls = len(harness.ai.calls)
+    client.post(f"/v1/mocks/{mock_id}/analysis/run")
+    harness.work()
+    assert status(client, mock_id)["status"] == "report_ready"
+    assert "tag_questions" not in harness.ai.calls[calls:]

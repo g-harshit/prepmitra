@@ -57,6 +57,8 @@ export interface Report {
   excluded: number;
   flagged_key_answers: number;
   tagged: boolean;
+  /** Questions that have no topic yet. */
+  untagged: number;
   by_topic: GroupRow[];
   by_subtopic: GroupRow[];
   by_question_type: GroupRow[];
@@ -167,6 +169,7 @@ export function createClient(options: ClientOptions = {}) {
       request<Mock>("POST", `/mocks/${mockId}/responses/confirm`, { skip_undetected: skipUndetected }),
 
     // Key, report, trends
+    runAnalysis: (mockId: string) => request<Mock>("POST", `/mocks/${mockId}/analysis/run`),
     setKey: (mockId: string, questionId: string, option: OptionKey | null) =>
       request<Question>("PATCH", `/mocks/${mockId}/key/${questionId}`, { correct_option: option }),
     report: (mockId: string) => request<Report>("GET", `/mocks/${mockId}/report`),

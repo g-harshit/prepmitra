@@ -148,6 +148,65 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
+/** Shown where the topic analysis would be, when some questions have no topic yet. */
+function AnalysisMissing({
+  report,
+  aiEnabled,
+  aiNote,
+  onRun,
+}: {
+  report: Report;
+  aiEnabled: boolean;
+  aiNote: string;
+  onRun: () => Promise<void>;
+}) {
+  const [starting, setStarting] = useState(false);
+  const none = !report.tagged;
+  const count = `${report.untagged} ${report.untagged === 1 ? "question is" : "questions are"}`;
+
+  async function run() {
+    setStarting(true);
+    await onRun();
+    setStarting(false);
+  }
+
+  return (
+    <div className="sheet flex max-w-[68ch] flex-col gap-3 border-l-4 border-l-unsure p-5">
+      <h2 className="display text-2xl">
+        {none ? "This report has your score, but not the analysis yet" : `${count} not sorted by topic yet`}
+      </h2>
+      {aiEnabled ? (
+        <>
+          <p className="text-ink-soft">
+            {none
+              ? "This mock was scored while AI was off. Run the analysis to see which topics, subtopics and question types cost you marks, with an explanation for every answer you got wrong."
+              : "The AI service did not answer for these questions. Run the analysis again to sort the rest."}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button className="btn btn-primary" onClick={run} disabled={starting}>
+              {none ? "Run the analysis" : "Sort the remaining questions"}
+            </button>
+            <p className="hint">Takes a few minutes. Your answers and score stay as they are.</p>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-ink-soft">
+            Sorting questions by topic, subtopic and question type is done by AI, and so are the
+            explanations and practice questions. Until AI is on, this report stops at the score and the
+            answer check.
+          </p>
+          {aiNote && <p className="font-semibold">{aiNote}</p>}
+          <p className="hint">
+            Once AI is on, open this mock again and run the analysis from here. The paper does not need
+            uploading again.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function ReportView({ mock, onMockChange }: { mock: Mock; onMockChange: () => void }) {
   const { user, setUser, config } = useSession();
   const [report, setReport] = useState<Report | null>(null);
@@ -209,6 +268,15 @@ export function ReportView({ mock, onMockChange }: { mock: Mock; onMockChange: (
     setQuestionType("");
   }
 
+  async function runAnalysis() {
+    try {
+      await api.runAnalysis(mock.id);
+      onMockChange();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
   async function changeLanguage(language: ExplanationLanguage) {
     try {
       setUser(await api.setExplanationLanguage(language));
@@ -222,6 +290,14 @@ export function ReportView({ mock, onMockChange }: { mock: Mock; onMockChange: (
   }
 
   const summary = report.summary;
+  const analysisMissing = (
+    <AnalysisMissing
+      report={report}
+      aiEnabled={config.ai_enabled}
+      aiNote={config.ai_note ?? ""}
+      onRun={runAnalysis}
+    />
+  );
   const topics = report.by_topic.map((row) => row.name).filter((name) => name !== "Untagged");
   const types = report.by_question_type.map((row) => row.name).filter((name) => name !== "Untagged");
   const gained = summary.marks_gained;
@@ -355,12 +431,9 @@ export function ReportView({ mock, onMockChange }: { mock: Mock; onMockChange: (
               </div>
             </div>
           ) : (
-            <p className="max-w-[62ch] text-ink-soft">
-              Questions in this mock are not tagged by topic
-              {config.ai_enabled ? "" : ", because AI is switched off"}, so there is no topic breakdown. Your
-              score and the question review are complete.
-            </p>
+            analysisMissing
           )}
+          {report.tagged && report.untagged > 0 && analysisMissing}
 
           {report.guesses.guesses > 0 && (
             <div className="flex flex-col gap-1">
@@ -392,7 +465,7 @@ export function ReportView({ mock, onMockChange }: { mock: Mock; onMockChange: (
             <TopicBreakdown report={report} />
           </section>
         ) : (
-          <p className="text-ink-soft">Questions in this mock are not tagged by topic.</p>
+          analysisMissing
         ))}
 
       {tab === "types" &&
@@ -411,7 +484,7 @@ export function ReportView({ mock, onMockChange }: { mock: Mock; onMockChange: (
             </div>
           </section>
         ) : (
-          <p className="text-ink-soft">Questions in this mock are not tagged by type.</p>
+          analysisMissing
         ))}
 
       {tab === "questions" && (

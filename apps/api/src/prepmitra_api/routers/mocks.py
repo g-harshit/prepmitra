@@ -6,6 +6,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from prepmitra_ai import AIProvider
 from prepmitra_core import jobs
 from prepmitra_core.models import AnswerKeyEntry, ExamPaper, Mock, MockFile, Response, User
 from prepmitra_core.reports import build_report, build_trends, score_mock
@@ -15,7 +16,15 @@ from prepmitra_core.storage import Storage, file_key
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..deps import current_user, get_session, get_settings, get_storage, owned_mock, owned_question
+from ..deps import (
+    current_user,
+    get_ai,
+    get_session,
+    get_settings,
+    get_storage,
+    owned_mock,
+    owned_question,
+)
 from ..schemas import (
     ConfirmResponsesIn,
     KeyUpdate,
@@ -342,6 +351,28 @@ def override_key(
 
 
 # ---------- report ----------
+
+
+@router.post("/mocks/{mock_id}/analysis/run", response_model=MockOut)
+def run_analysis(
+    mock_id: uuid.UUID,
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
+    ai: AIProvider | None = Depends(get_ai),
+) -> MockOut:
+    """Sort the questions that have no topic yet, then rebuild the report.
+
+    For a mock that was scored while AI was off, or where tagging failed. The
+    paper, the answers and the key are kept as they are.
+    """
+    mock = owned_mock(session, user, mock_id)
+    _require_status(mock, "report_ready")
+    if ai is None:
+        raise HTTPException(409, "AI is switched off, so the topic analysis cannot run.")
+    mock.status = "analyzing"
+    jobs.enqueue(session, mock.id, jobs.TAG)
+    jobs.enqueue(session, mock.id, jobs.FINALIZE)
+    return mock_out(mock)
 
 
 @router.get("/mocks/{mock_id}/report")
