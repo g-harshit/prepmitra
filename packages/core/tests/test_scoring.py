@@ -103,3 +103,22 @@ def test_guess_summary():
     guesses = guess_summary(results, UPSC)
     assert (guesses.guesses, guesses.correct, guesses.wrong) == (3, 1, 2)
     assert guesses.net_marks == 0.67
+
+
+UPPCS = MarkingScheme(marks_per_question=200 / 150, negative_numerator=1, negative_denominator=3)
+
+
+def test_fractional_marks_stay_exact_over_a_whole_paper():
+    # UPPCS GS Paper 1: 150 questions for 200 marks, so 4/3 each and 4/9 off for a wrong answer.
+    assert tally([q(1, "a", "a")], UPPCS).score == 1.33
+    assert tally([q(1, "b", "a")], UPPCS).score == -0.44
+    # 90 right, 45 wrong, 15 blank: 120 - 20 = 100 exactly, out of 200.
+    results = (
+        [q(n, "a", "a") for n in range(90)]
+        + [q(n, "b", "a") for n in range(90, 135)]
+        + [q(n, None, "a") for n in range(135, 150)]
+    )
+    summary = tally(results, UPPCS)
+    assert summary.score == 100.0
+    assert summary.max_score == 200.0
+    assert summary.marks_lost == 20.0

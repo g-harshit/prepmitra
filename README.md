@@ -4,7 +4,7 @@ A preparation tool for competitive exam aspirants. The first feature is the **mo
 upload a mock paper as a PDF and get a report of what you got right and wrong, by topic and by
 question type.
 
-The launch exam is UPSC CSE Prelims, GS Paper 1.
+Supported exams: UPSC CSE Prelims (GS Paper 1) and UPPCS Prelims (GS Paper 1).
 
 ## What works today
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -44,12 +44,27 @@ class ExamConfig(BaseModel):
     paper_name: str
     config_version: int = 1
     question_count: int
-    marks_per_question: float
+    # Give one of the two. With total_marks, each question is worth total_marks / question_count.
+    marks_per_question: float | None = None
+    total_marks: float | None = None
     negative_marking: NegativeMarking = Field(default_factory=NegativeMarking)
     options: list[str] = Field(default_factory=lambda: ["a", "b", "c", "d"])
     languages: list[str] = Field(default_factory=lambda: ["en"])
     question_types: list[QuestionTypeConfig]
     topics: list[TopicConfig]
+
+    @model_validator(mode="after")
+    def _marks_are_given_once(self) -> ExamConfig:
+        if (self.marks_per_question is None) == (self.total_marks is None):
+            raise ValueError(f"{self.slug}: give exactly one of marks_per_question and total_marks")
+        return self
+
+    @property
+    def marks_each(self) -> float:
+        if self.marks_per_question is not None:
+            return self.marks_per_question
+        assert self.total_marks is not None
+        return self.total_marks / self.question_count
 
 
 def load_exam_configs(folder: Path) -> list[ExamConfig]:
@@ -77,7 +92,7 @@ def sync_exam_configs(session: Session, configs: list[ExamConfig]) -> list[ExamP
         paper.exam_name = config.exam_name
         paper.paper_name = config.paper_name
         paper.question_count = config.question_count
-        paper.marks_per_question = config.marks_per_question
+        paper.marks_per_question = config.marks_each
         paper.negative_numerator = config.negative_marking.numerator
         paper.negative_denominator = config.negative_marking.denominator
         paper.config_version = config.config_version

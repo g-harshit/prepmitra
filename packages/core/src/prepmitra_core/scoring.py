@@ -26,7 +26,8 @@ class MarkingScheme:
 
     @property
     def marks(self) -> Fraction:
-        return Fraction(str(self.marks_per_question))
+        # 1.3333... becomes exactly 4/3, so totals over a whole paper come out exact.
+        return Fraction(self.marks_per_question).limit_denominator(1000)
 
     @property
     def penalty(self) -> Fraction:
