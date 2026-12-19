@@ -100,9 +100,12 @@ def start_mock(
     settings: Settings = Depends(get_settings),
     user: User = Depends(current_user),
 ) -> MockOut:
-    """Confirm the uploads arrived and start the pipeline."""
+    """Confirm the uploads arrived and start the pipeline.
+
+    Also used to read the paper again, before the questions are confirmed.
+    """
     mock = owned_mock(session, user, mock_id)
-    _require_status(mock, "created", "failed")
+    _require_status(mock, "created", "failed", "questions_ready")
     limit = settings.max_file_mb * 1024 * 1024
     for file in list(mock.files):
         if not storage.exists(file.storage_key):

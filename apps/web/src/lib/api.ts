@@ -24,6 +24,7 @@ export const STATUS_LABELS: Record<string, string> = {
 
 export const KEY_SOURCE_LABELS: Record<string, string> = {
   uploaded: "Uploaded answer key",
+  paper: "Answer key printed in the paper",
   ai: "AI-generated answer key",
   ai_edited: "AI-generated answer key with your changes",
   manual: "Answer key entered by you",

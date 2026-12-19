@@ -137,9 +137,9 @@ def test_full_flow_with_key_and_response_sheet(harness):
     outcomes = {q["number"]: q["outcome"] for q in questions}
     assert outcomes[1] == "correct" and outcomes[2] == "wrong" and outcomes[5] == "skipped"
     assert all(q["key"]["correct_option"] == ANSWERS[q["number"]] for q in questions)
-    # Explanations were written in the background for wrong, skipped and guessed questions.
+    # Explanations were written in the background for wrong and guessed answers only.
     explained = {q["number"] for q in questions if q["has_explanation"]}
-    assert explained == {2, 3, 4, 5, 7, 11, 12}
+    assert explained == {2, 3, 4, 7, 11}
 
     # Trends and history.
     assert len(client.get("/v1/mocks").json()) == 1
@@ -428,3 +428,66 @@ def test_uppcs_prelims_is_offered_with_its_marking(harness):
         "How many of the above",
         "Untagged",
     }
+
+
+def test_answer_key_printed_in_the_paper_is_used(harness):
+    client = harness.client()
+    mock_id = create_and_start(
+        client,
+        {"paper": build_paper(with_answers=True), "response_sheet": build_response_sheet()},
+    )
+    harness.work()
+    assert status(client, mock_id)["counts"]["questions"] == 12
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={})
+    harness.work()
+
+    mock = status(client, mock_id)
+    assert mock["status"] == "report_ready"
+    assert mock["key_source"] == "paper"
+    assert mock["score"] == 9.33
+    assert any("printed at the end of the paper" in note for note in mock["notes"])
+    # The key came from the paper, so AI was never asked to answer the questions.
+    assert "answer_questions" not in harness.ai.calls
+
+
+def test_a_paper_can_be_read_again_before_the_questions_are_confirmed(harness):
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": build_paper()})
+    harness.work()
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    client.patch(f"/v1/mocks/{mock_id}/questions/{questions[0]['id']}", json={"excluded": True})
+
+    again = client.post(f"/v1/mocks/{mock_id}/start")
+    assert again.status_code == 200 and again.json()["status"] == "extracting"
+    harness.work()
+    mock = status(client, mock_id)
+    assert mock["status"] == "questions_ready"
+    assert mock["counts"] == {**mock["counts"], "questions": 12, "excluded": 0}
+
+    # Once the questions are confirmed, the paper can no longer be read again.
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    assert client.post(f"/v1/mocks/{mock_id}/start").status_code == 409
+
+
+def test_openai_without_a_key_runs_with_ai_off_and_says_why(tmp_path):
+    from fastapi.testclient import TestClient
+    from prepmitra_api.main import create_app
+    from prepmitra_core import db
+    from prepmitra_core.models import Base
+    from prepmitra_core.settings import Settings
+
+    settings = Settings(
+        _env_file=None,
+        database_url="sqlite://",
+        storage_backend="local",
+        local_storage_dir=str(tmp_path / "storage"),
+        ai_provider="openai",
+        openai_api_key="",
+    )
+    Base.metadata.create_all(db.configure(settings.database_url))
+    config = TestClient(create_app(settings, configure_db=False)).get("/v1/config").json()
+    assert config["ai_enabled"] is False
+    assert config["ai_provider"] == "openai"
+    assert "OPENAI_API_KEY" in config["ai_note"]

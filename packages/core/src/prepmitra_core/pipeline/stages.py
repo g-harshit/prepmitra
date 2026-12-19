@@ -26,13 +26,18 @@ from ..models import (
     Topic,
     User,
 )
-from ..parsing.answer_key import key_coverage, parse_answer_key
-from ..parsing.questions import ParsedQuestion, parse_questions
+from ..parsing.answer_key import key_coverage, key_from_paper, parse_answer_key
+from ..parsing.questions import (
+    ParsedQuestion,
+    drop_hindi,
+    hindi_is_garbled,
+    parse_questions,
+)
 from ..parsing.response_sheet import SKIPPED, parse_response_sheet
 from ..parsing.ticks import match_annotations
 from ..pdf.reader import PdfContent, PdfError, read_pdf, render_page_png
 from ..reports import build_results, score_mock
-from ..scoring import CORRECT
+from ..scoring import WRONG
 from .context import PipelineContext, StageFailure, add_note, chunks, question_input
 
 # Below this many questions the paper is treated as unreadable.
@@ -73,7 +78,15 @@ def run_extract(ctx: PipelineContext, mock: Mock) -> None:
     data, content = _read(ctx, paper, "mock paper")
     expected = mock.exam_paper.question_count
 
-    parsed = {q.number: q for q in parse_questions(content.lines)}
+    questions = parse_questions(content.lines)
+    if hindi_is_garbled(questions):
+        questions = drop_hindi(questions)
+        add_note(
+            mock,
+            "The Hindi text in this PDF could not be read cleanly, so the English version of "
+            "each question is used.",
+        )
+    parsed = {q.number: q for q in questions}
     vision: dict[int, dict] = {}
 
     scan_pages = content.scan_pages
@@ -302,6 +315,11 @@ def run_prepare_key(ctx: PipelineContext, mock: Mock) -> None:
             add_note(mock, "The uploaded answer key could not be read.")
             uploaded = {}
 
+    in_paper = False
+    if not uploaded:
+        uploaded = _key_printed_in_paper(ctx, mock, questions)
+        in_paper = bool(uploaded)
+
     for number, option in uploaded.items():
         if number in by_number:
             _set_key(by_number[number], option, "uploaded", 1.0, None)
@@ -312,7 +330,9 @@ def run_prepare_key(ctx: PipelineContext, mock: Mock) -> None:
         generated = _generate_key(ctx, mock, missing)
 
     if uploaded:
-        mock.key_source = "uploaded"
+        mock.key_source = "paper" if in_paper else "uploaded"
+        if in_paper:
+            add_note(mock, "The answer key printed at the end of the paper was used.")
         if generated:
             add_note(
                 mock,
@@ -328,6 +348,23 @@ def run_prepare_key(ctx: PipelineContext, mock: Mock) -> None:
             "There is no answer key for this mock. Set the correct option for each question "
             "in the question review.",
         )
+
+
+def _key_printed_in_paper(
+    ctx: PipelineContext, mock: Mock, questions: list[Question]
+) -> dict[int, str]:
+    """Use the answers printed after the questions, when the paper has them."""
+    paper = _file(mock, "paper")
+    pages = [q.page_number for q in questions if q.page_number]
+    if paper is None or not pages:
+        return {}
+    try:
+        _, content = _read(ctx, paper, "mock paper")
+    except StageFailure:
+        return {}
+    numbers = [q.number for q in questions]
+    key = key_from_paper(content.lines, max(pages), max(numbers))
+    return key if key_coverage(key, numbers) >= 0.8 else {}
 
 
 def _user_set(question: Question) -> bool:
@@ -448,9 +485,11 @@ def run_finalize(ctx: PipelineContext, mock: Mock) -> bool:
 
 
 def run_explain(ctx: PipelineContext, mock: Mock) -> None:
-    """Write explanations for wrong, skipped and guessed questions.
+    """Write explanations for wrong and guessed answers.
 
-    Explanations for correct answers are written only when the user opens them.
+    Explanations for right answers and blank questions are written only when the
+    user opens them. A user who leaves half the paper blank should not set off a
+    hundred AI calls they never asked for.
     """
     if ctx.ai is None:
         return
@@ -463,7 +502,7 @@ def run_explain(ctx: PipelineContext, mock: Mock) -> None:
         result = results.get(question.number)
         if result is None or result.correct is None:
             continue
-        if result.outcome == CORRECT and not result.guessed:
+        if result.outcome != WRONG and not result.guessed:
             continue
         already = any(
             e.language == language and e.correct_option == result.correct

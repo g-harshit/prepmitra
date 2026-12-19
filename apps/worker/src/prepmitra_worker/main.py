@@ -27,13 +27,17 @@ def main() -> None:
     settings = get_settings()
     db.configure(settings.database_url)
     storage = build_storage(settings)
-    ai = build_provider(
-        settings.ai_provider,
-        openai_api_key=settings.openai_api_key,
-        openai_model=settings.openai_model,
-        openai_vision_model=settings.openai_vision_model,
-        openai_image_detail=settings.openai_image_detail,
-    )
+    try:
+        ai = build_provider(
+            settings.ai_provider,
+            openai_api_key=settings.openai_api_key,
+            openai_model=settings.openai_model,
+            openai_vision_model=settings.openai_vision_model,
+            openai_image_detail=settings.openai_image_detail,
+        )
+    except ValueError as exc:
+        log.error("AI is off: %s", exc)
+        ai = None
     log.info("Worker started. storage=%s ai=%s", settings.storage_backend, settings.ai_provider)
 
     running = True

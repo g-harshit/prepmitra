@@ -181,6 +181,7 @@ def build_paper(
     questions: list[SampleQuestion] | None = None,
     with_instructions: bool = True,
     mark_chosen: bool = False,
+    with_answers: bool = False,
 ) -> bytes:
     """A text-based mock paper. With ``mark_chosen`` each chosen option is highlighted,
     the way a candidate would mark the paper in a PDF app."""
@@ -240,6 +241,57 @@ def build_paper(
         pdf.drawString(LEFT, 40, "Sample paper for testing. Not a real examination paper.")
         pdf.setFont(FONT, SIZE)
 
+    if with_answers:
+        # Many mock papers end with the answers and an explanation for each.
+        new_page()
+        pdf.drawString(LEFT, y, "ANSWERS AND EXPLANATIONS")
+        y -= LINE * 2
+        for question in questions:
+            if y - LINE * 3 < BOTTOM:
+                new_page()
+            pdf.drawString(LEFT, y, f"{question.number}. ({question.answer})")
+            y -= LINE
+            pdf.drawString(
+                LEFT + 14, y, "Explanation: see Article 79 (d) and Section 3 (a) of the notes."
+            )
+            y -= LINE * 1.5
+
+    pdf.save()
+    return buffer.getvalue()
+
+
+def build_two_column_paper(pages: int = 3, per_column: int = 5) -> bytes:
+    """A paper set in two columns with a narrow gap, a footer that runs across the
+    gap, and a page number: the layout of many coaching-institute mocks."""
+    buffer, pdf = _canvas()
+    pdf.setFont(FONT, 9)
+    number = 0
+    for page in range(1, pages + 1):
+        pdf.drawCentredString(PAGE_WIDTH / 2, 800, "SAMPLE INSTITUTE OPEN MOCK TEST")
+        for column_x in (58.0, 312.0):
+            y = 760.0
+            for _ in range(per_column):
+                number += 1
+                pdf.drawString(
+                    column_x, y, f"{number}. Which of these is the right answer to sample question"
+                )
+                y -= 12
+                pdf.drawString(column_x + 18, y, f"number {number} in this two-column paper?")
+                y -= 14
+                pdf.drawString(column_x + 22, y, f"(a) Alpha {number}")
+                pdf.drawString(column_x + 130, y, f"(c) Gamma {number}")
+                y -= 12
+                pdf.drawString(column_x + 22, y, f"(b) Beta {number}")
+                pdf.drawString(column_x + 130, y, f"(d) Delta {number}")
+                y -= 26
+        pdf.drawCentredString(
+            PAGE_WIDTH / 2,
+            48,
+            "Sample Institute, 12 Example Road :: Phone: 0000000000 :: e-mail: care@example.org",
+        )
+        pdf.drawCentredString(PAGE_WIDTH / 2, 30, str(page))
+        pdf.showPage()
+        pdf.setFont(FONT, 9)
     pdf.save()
     return buffer.getvalue()
 
@@ -288,6 +340,7 @@ def main() -> None:
     files = {
         "sample-paper.pdf": build_paper(),
         "sample-paper-marked.pdf": build_paper(mark_chosen=True),
+        "sample-paper-with-answers.pdf": build_paper(with_answers=True),
         "sample-answer-key.pdf": build_answer_key(),
         "sample-response-sheet.pdf": build_response_sheet(),
     }

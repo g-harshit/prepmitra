@@ -45,6 +45,8 @@ class PublicConfig(BaseModel):
     dev_login: bool
     ai_enabled: bool
     ai_provider: str
+    # Why AI is off, when it was asked for but could not start.
+    ai_note: str = ""
     max_file_mb: int
     max_pages: int
 

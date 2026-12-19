@@ -367,6 +367,8 @@ export interface paths {
         /**
          * Start Mock
          * @description Confirm the uploads arrived and start the pipeline.
+         *
+         *     Also used to read the paper again, before the questions are confirmed.
          */
         post: operations["start_mock_v1_mocks__mock_id__start_post"];
         delete?: never;
@@ -709,6 +711,11 @@ export interface components {
         PublicConfig: {
             /** Ai Enabled */
             ai_enabled: boolean;
+            /**
+             * Ai Note
+             * @default
+             */
+            ai_note: string;
             /** Ai Provider */
             ai_provider: string;
             /** Dev Login */

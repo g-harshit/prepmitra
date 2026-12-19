@@ -591,6 +591,11 @@
             "title": "Ai Enabled",
             "type": "boolean"
           },
+          "ai_note": {
+            "default": "",
+            "title": "Ai Note",
+            "type": "string"
+          },
           "ai_provider": {
             "title": "Ai Provider",
             "type": "string"
@@ -2027,7 +2032,7 @@
     },
     "/v1/mocks/{mock_id}/start": {
       "post": {
-        "description": "Confirm the uploads arrived and start the pipeline.",
+        "description": "Confirm the uploads arrived and start the pipeline.\n\nAlso used to read the paper again, before the questions are confirmed.",
         "operationId": "start_mock_v1_mocks__mock_id__start_post",
         "parameters": [
           {

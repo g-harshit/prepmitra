@@ -12,4 +12,9 @@
   it and stores nothing extra.
 - **API additions.** `GET /v1/config` tells the web app which sign-in methods and limits apply.
   `POST /v1/auth/dev` is the local developer sign-in, available only when `AUTH_DEV_LOGIN` is on.
+- **Explanations.** The TRD writes them up front for wrong, guessed and skipped questions. The code
+  does so for wrong and guessed answers only. Blank questions are explained when opened, so leaving
+  many blank does not set off many AI calls.
+- **Answer key in the paper.** When no key is uploaded and the paper ends with its own answers, those
+  are used before AI is asked.
 - **Request rate limits** are not built yet. One mock per user is processed at a time.

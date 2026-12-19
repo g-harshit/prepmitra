@@ -4,9 +4,15 @@ from prepmitra_core.devtools.sample_pdfs import (
     build_answer_key,
     build_paper,
     build_response_sheet,
+    build_two_column_paper,
 )
-from prepmitra_core.parsing.answer_key import key_coverage, parse_answer_key
-from prepmitra_core.parsing.questions import detect_language, parse_questions
+from prepmitra_core.parsing.answer_key import key_coverage, key_from_paper, parse_answer_key
+from prepmitra_core.parsing.questions import (
+    detect_language,
+    drop_hindi,
+    hindi_is_garbled,
+    parse_questions,
+)
 from prepmitra_core.parsing.response_sheet import parse_response_sheet
 from prepmitra_core.parsing.ticks import match_annotations
 from prepmitra_core.pdf.reader import Line, PdfError, Word, count_pages, read_pdf
@@ -198,3 +204,177 @@ def test_not_a_pdf():
     with pytest.raises(PdfError):
         count_pages(b"<html></html>")
     assert count_pages(build_answer_key()) == 1
+
+
+def test_assertion_and_reason_letters_are_not_options():
+    lines = make_lines(
+        [
+            "1. Given below are two statements, one labelled as Assertion",
+            "(A) and the other as Reason (R).",
+            "Assertion (A): The President is a part of Parliament.",
+            "Reason (R): A bill needs the assent of the President.",
+            "Select the correct answer using the code given below:",
+            "(a) (A) is true but (R) is false",
+            "(b) Both (A) and (R) are true but (R) is not the correct",
+            "explanation of (A)",
+            "(c) (A) is false but (R) is true",
+            "(d) Both (A) and (R) are true and (R) is the correct",
+            "explanation of (A)",
+        ]
+    )
+    question = parse_questions(lines)[0]
+    assert question.text("en").endswith("using the code given below:")
+    assert "(A) and the other as Reason (R)." in question.text("en")
+    assert question.options()["a"]["en"] == "(A) is true but (R) is false"
+    assert question.options()["b"]["en"].endswith("explanation of (A)")
+    assert question.confidence == 1.0
+
+
+def test_options_set_out_across_then_down():
+    lines = make_lines(
+        [
+            "1. Which of the following is used in a fire alarm?",
+            "(a) Photo cell (c) Solar cell",
+            "(b) Water (d) None of the above",
+            "2. Which answer mentions two others?",
+            "(a) Red",
+            "(b) Blue",
+            "(c) Both (a) and (b)",
+            "(d) Neither",
+        ]
+    )
+    first, second = parse_questions(lines)
+    assert {k: v["en"] for k, v in first.options().items()} == {
+        "a": "Photo cell",
+        "b": "Water",
+        "c": "Solar cell",
+        "d": "None of the above",
+    }
+    assert second.options()["c"]["en"] == "Both (a) and (b)"
+    assert second.options()["d"]["en"] == "Neither"
+
+
+def side_by_side_lines():
+    """English in the left column, Hindi in the right, over two pages. English
+    question 2 runs on to the next page, past the Hindi column."""
+    english_1 = make_lines(
+        [
+            "1. Which is the capital of India and the seat of its government?",
+            "(a) Mumbai (b) New Delhi",
+            "(c) Kolkata (d) Chennai",
+            "2. Match the lists and choose the answer from the codes below.",
+            "A B C D",
+            "(a) 3 4 2 1",
+            "(b) 1 2 3 4",
+            "(c) 4 3 1 2",
+        ],
+        page=1,
+        column=0,
+    )
+    hindi_1 = make_lines(
+        [
+            "1. भारत की राजधानी और उसकी सरकार का मुख्यालय कौन सा है?",
+            "(a) मुंबई (b) नई दिल्ली",
+            "(c) कोलकाता (d) चेन्नई",
+            "2. सूचियों को सुमेलित कीजिए और नीचे दिए गए कूट से उत्तर चुनिए।",
+            "A B C D",
+            "(a) 3 4 2 1",
+            "(b) 1 2 3 4",
+            "(c) 4 3 1 2",
+        ],
+        page=1,
+        column=1,
+    )
+    english_2 = make_lines(
+        [
+            "(d) 2 1 4 3",
+            "3. Which is the largest state of India by area today?",
+            "(a) Rajasthan (b) Goa",
+            "(c) Kerala (d) Sikkim",
+        ],
+        page=2,
+        column=0,
+    )
+    hindi_2 = make_lines(
+        [
+            "(d) 2 1 4 3",
+            "3. क्षेत्रफल के अनुसार भारत का सबसे बड़ा राज्य कौन सा है?",
+            "(a) राजस्थान (b) गोवा",
+            "(c) केरल (d) सिक्किम",
+        ],
+        page=2,
+        column=1,
+    )
+    return english_1 + hindi_1 + english_2 + hindi_2
+
+
+def test_side_by_side_languages_are_read_separately():
+    questions = parse_questions(side_by_side_lines())
+    assert [q.number for q in questions] == [1, 2, 3]
+    second = questions[1]
+    english = second.text("en") + " ".join(v["en"] for v in second.options().values())
+    assert detect_language(english) == "en"
+    assert not any("\u0900" <= ch <= "\u097f" for ch in english), (
+        "Hindi leaked into the English version"
+    )
+    assert second.options()["d"] == {"en": "2 1 4 3", "hi": "2 1 4 3"}
+    assert second.text("hi").startswith("सूचियों को सुमेलित")
+    assert all(q.confidence == 1.0 for q in questions)
+
+
+def test_unreadable_hindi_is_dropped_in_favour_of_english():
+    clean = parse_questions(side_by_side_lines())
+    assert hindi_is_garbled(clean) is False
+
+    garbled_lines = []
+    for line in side_by_side_lines():
+        if line.column == 1:
+            words = tuple(
+                Word(w.text.replace("ा", "ाी").replace("र", "\ufffd"), w.x0, w.x1, w.top, w.bottom)
+                for w in line.words
+            )
+            line = Line(page=line.page, column=line.column, words=words)
+        garbled_lines.append(line)
+    garbled = parse_questions(garbled_lines)
+    assert hindi_is_garbled(garbled) is True
+    kept = drop_hindi(garbled)
+    assert [q.number for q in kept] == [1, 2, 3]
+    assert all(set(q.versions) == {"en"} for q in kept)
+
+
+def test_two_column_pdf_with_a_footer_across_the_gap():
+    content = read_pdf(build_two_column_paper(pages=3, per_column=5))
+    assert {(line.page, line.column) for line in content.lines} == {
+        (p, c) for p in (1, 2, 3) for c in (0, 1)
+    }
+    text = content.text
+    assert "Phone:" not in text and "SAMPLE INSTITUTE" not in text, (
+        "headers and footers are removed"
+    )
+    questions = parse_questions(content.lines)
+    assert [q.number for q in questions] == list(range(1, 31))
+    for q in questions:
+        assert q.confidence == 1.0
+        assert q.options() == {
+            "a": {"en": f"Alpha {q.number}"},
+            "b": {"en": f"Beta {q.number}"},
+            "c": {"en": f"Gamma {q.number}"},
+            "d": {"en": f"Delta {q.number}"},
+        }
+        assert q.text("en").endswith(f"number {q.number} in this two-column paper?")
+
+
+def test_single_column_pdf_is_not_split():
+    content = read_pdf(build_paper())
+    assert {line.column for line in content.lines} == {0}
+
+
+def test_answer_key_printed_after_the_questions():
+    content = read_pdf(build_paper(with_answers=True))
+    questions = parse_questions(content.lines)
+    assert [q.number for q in questions] == list(range(1, 13))
+    assert all(q.confidence == 1.0 for q in questions)
+    key = key_from_paper(content.lines, max(q.page for q in questions), 100)
+    # The explanations mention "79 (d)" and "3 (a)", which must not be taken as answers.
+    assert key == {s.number: s.answer for s in SAMPLE_QUESTIONS}
+    assert key_from_paper(read_pdf(build_paper()).lines, 3, 100) == {}

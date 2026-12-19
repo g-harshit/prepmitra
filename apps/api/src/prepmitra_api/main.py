@@ -16,14 +16,20 @@ from .routers import auth, exams, learning, local_storage, mocks
 log = logging.getLogger("prepmitra.api")
 
 
-def provider_from_settings(settings: Settings) -> AIProvider | None:
-    return build_provider(
-        settings.ai_provider,
-        openai_api_key=settings.openai_api_key,
-        openai_model=settings.openai_model,
-        openai_vision_model=settings.openai_vision_model,
-        openai_image_detail=settings.openai_image_detail,
-    )
+def provider_from_settings(settings: Settings) -> tuple[AIProvider | None, str]:
+    """Build the AI provider. Returns it with a note for the user when it could not be built."""
+    try:
+        provider = build_provider(
+            settings.ai_provider,
+            openai_api_key=settings.openai_api_key,
+            openai_model=settings.openai_model,
+            openai_vision_model=settings.openai_vision_model,
+            openai_image_detail=settings.openai_image_detail,
+        )
+    except ValueError as exc:
+        log.error("AI is off: %s", exc)
+        return None, f"AI is off: {exc}. Add it to .env and restart."
+    return provider, ""
 
 
 def create_app(
@@ -39,7 +45,9 @@ def create_app(
     app = FastAPI(title="PrepMitra API", version="0.1.0")
     app.state.settings = settings
     app.state.storage = storage or build_storage(settings)
-    app.state.ai = ai if ai is not None else provider_from_settings(settings)
+    app.state.ai, app.state.ai_note = (
+        (ai, "") if ai is not None else provider_from_settings(settings)
+    )
 
     if settings.auth_dev_login:
         log.warning("AUTH_DEV_LOGIN is on: anyone can sign in without a password.")

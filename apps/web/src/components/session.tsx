@@ -220,6 +220,11 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
   return (
     <SessionContext.Provider value={{ user, config, setUser }}>
       <Header user={user} onSignOut={() => api.signOut().then(() => setUser(null))} />
+      {config.ai_note && (
+        <p className="border-b border-wrong/30 bg-wrong-pale px-4 py-2 text-center text-sm text-wrong">
+          {config.ai_note}
+        </p>
+      )}
       {config.ai_provider === "fake" && (
         <p className="border-b border-unsure/30 bg-unsure-pale px-4 py-2 text-center text-sm text-unsure">
           Placeholder AI is on, so the answer key, topic tags and explanations are not real. Set

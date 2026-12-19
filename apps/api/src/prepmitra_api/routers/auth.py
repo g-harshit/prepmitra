@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from prepmitra_core.models import User
 from prepmitra_core.settings import Settings
 from sqlalchemy import select
@@ -35,12 +35,13 @@ def verify_google_credential(credential: str, client_id: str) -> dict:
 
 
 @router.get("/config", response_model=PublicConfig)
-def public_config(settings: Settings = Depends(get_settings)) -> PublicConfig:
+def public_config(request: Request, settings: Settings = Depends(get_settings)) -> PublicConfig:
     return PublicConfig(
         google_client_id=settings.google_client_id,
         dev_login=settings.auth_dev_login,
-        ai_enabled=settings.ai_provider != "none",
+        ai_enabled=request.app.state.ai is not None,
         ai_provider=settings.ai_provider,
+        ai_note=request.app.state.ai_note,
         max_file_mb=settings.max_file_mb,
         max_pages=settings.max_pages,
     )

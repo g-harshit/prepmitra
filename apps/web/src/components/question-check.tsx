@@ -111,6 +111,16 @@ export function QuestionCheck({ mock, onDone }: { mock: Mock; onDone: (mock: Moc
     }
   }
 
+  async function readAgain() {
+    setConfirming(true);
+    try {
+      onDone(await api.startMock(mock.id));
+    } catch (e) {
+      setError(errorMessage(e));
+      setConfirming(false);
+    }
+  }
+
   async function confirm() {
     setConfirming(true);
     try {
@@ -192,6 +202,16 @@ export function QuestionCheck({ mock, onDone }: { mock: Mock; onDone: (mock: Moc
           {doubtful.length === 0
             ? "Open any question to see how it was read. If one is wrong, fix its text or leave it out."
             : "The marked questions seem to be missing text or options. Fix them, or leave them out of the analysis."}
+        </p>
+        <p className="hint">
+          Looks badly wrong?{" "}
+          <button
+            className="font-semibold text-ink underline underline-offset-4"
+            disabled={confirming}
+            onClick={readAgain}
+          >
+            Read the paper again
+          </button>
         </p>
         <ErrorNotice message={error} />
       </section>
