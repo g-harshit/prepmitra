@@ -7,6 +7,7 @@ from prepmitra_core.devtools.sample_pdfs import (
     build_two_column_paper,
 )
 from prepmitra_core.parsing.answer_key import key_coverage, key_from_paper, parse_answer_key
+from prepmitra_core.parsing.ink import read_ink_marks
 from prepmitra_core.parsing.questions import (
     detect_language,
     drop_hindi,
@@ -378,3 +379,27 @@ def test_answer_key_printed_after_the_questions():
     # The explanations mention "79 (d)" and "3 (a)", which must not be taken as answers.
     assert key == {s.number: s.answer for s in SAMPLE_QUESTIONS}
     assert key_from_paper(read_pdf(build_paper()).lines, 3, 100) == {}
+
+
+def test_coloured_pen_marks_are_read_and_red_corrections_ignored():
+    data = build_paper(pen_marks=True)
+    content = read_pdf(data)
+    assert content.annotations == [], "pen marks are drawn into the page, not stored as annotations"
+    questions = parse_questions(content.lines)
+    assert [q.number for q in questions] == [s.number for s in SAMPLE_QUESTIONS], (
+        "ink does not disturb reading"
+    )
+
+    result = read_ink_marks(data, {q.number: q.layout() for q in questions})
+    assert {n: m.option for n, m in result.marks.items()} == {
+        s.number: s.chosen for s in SAMPLE_QUESTIONS if s.chosen
+    }
+    assert all(m.confidence == 0.9 for m in result.marks.values())
+    assert result.red_ignored is True
+
+
+def test_a_paper_without_pen_marks_has_none():
+    data = build_paper()
+    questions = parse_questions(read_pdf(data).lines)
+    result = read_ink_marks(data, {q.number: q.layout() for q in questions})
+    assert result.marks == {} and result.red_ignored is False

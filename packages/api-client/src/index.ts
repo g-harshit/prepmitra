@@ -162,6 +162,7 @@ export function createClient(options: ClientOptions = {}) {
     // Answer grid
     saveResponses: (mockId: string, responses: ResponseIn[]) =>
       request<Mock>("PUT", `/mocks/${mockId}/responses`, { responses }),
+    rereadResponses: (mockId: string) => request<Mock>("POST", `/mocks/${mockId}/responses/reread`),
     confirmResponses: (mockId: string, skipUndetected: boolean) =>
       request<Mock>("POST", `/mocks/${mockId}/responses/confirm`, { skip_undetected: skipUndetected }),
 

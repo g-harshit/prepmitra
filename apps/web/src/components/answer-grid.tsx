@@ -28,7 +28,7 @@ function initialEntry(question: Question): Entry {
 
 const SOURCE_TEXT: Record<string, string> = {
   response_sheet: "These answers were read from your response sheet.",
-  tick_marks: "These answers were read from the tick marks on your paper.",
+  tick_marks: "These answers were read from the marks on your paper.",
   manual: "No response sheet or tick marks were found, so fill in the bubble you chose for each question.",
 };
 
@@ -83,6 +83,17 @@ export function AnswerSheet({ mock, onDone }: { mock: Mock; onDone: (mock: Mock)
     );
   }
 
+  async function readAgain() {
+    if (!window.confirm("Read your marks from the paper again? This replaces what is on this sheet.")) return;
+    setSaving(true);
+    try {
+      onDone(await api.rereadResponses(mock.id));
+    } catch (e) {
+      setError(errorMessage(e));
+      setSaving(false);
+    }
+  }
+
   async function confirm() {
     if (!questions) return;
     if (
@@ -134,6 +145,17 @@ export function AnswerSheet({ mock, onDone }: { mock: Mock; onDone: (mock: Mock)
             <span className="tag bg-ink text-white">guess</span> you were unsure
           </li>
         </ul>
+        <p className="hint">
+          Marked your answers on the paper?{" "}
+          <button
+            className="font-semibold text-ink underline underline-offset-4"
+            disabled={saving}
+            onClick={readAgain}
+          >
+            Read the marks again
+          </button>
+          . Coloured pen marks on the option letters are read. Black ink cannot be told from print.
+        </p>
         <ErrorNotice message={error} />
       </section>
 

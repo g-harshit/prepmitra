@@ -2030,6 +2030,50 @@
         ]
       }
     },
+    "/v1/mocks/{mock_id}/responses/reread": {
+      "post": {
+        "description": "Look for the user's answers in the files again. Replaces what is on the answer sheet.",
+        "operationId": "reread_responses_v1_mocks__mock_id__responses_reread_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mock_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mock Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MockOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reread Responses",
+        "tags": [
+          "mocks"
+        ]
+      }
+    },
     "/v1/mocks/{mock_id}/start": {
       "post": {
         "description": "Confirm the uploads arrived and start the pipeline.\n\nAlso used to read the paper again, before the questions are confirmed.",

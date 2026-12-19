@@ -27,6 +27,7 @@ from ..models import (
     User,
 )
 from ..parsing.answer_key import key_coverage, key_from_paper, parse_answer_key
+from ..parsing.ink import read_ink_marks
 from ..parsing.questions import (
     ParsedQuestion,
     drop_hindi,
@@ -275,7 +276,22 @@ def _answers_from_ticks(
             return found
         found = {}
 
-    # 2. Pen marks on scanned pages need the AI model.
+    # 2. Pen marks in coloured ink, drawn over a paper that still has its text.
+    layouts = {q.number: q.layout for q in questions if q.layout and q.layout.get("options")}
+    if layouts:
+        ink = read_ink_marks(data, layouts)
+        for number, mark in ink.marks.items():
+            found[number] = ("answered", mark.option, "pen_mark", mark.confidence)
+        if found:
+            if ink.red_ignored:
+                add_note(
+                    mock,
+                    "Marks in red were treated as corrections made while checking, and were "
+                    "not counted as your answers.",
+                )
+            return found
+
+    # 3. Pen marks on scanned pages need the AI model.
     scan_pages = set(content.scan_pages)
     if ctx.ai is None or not scan_pages:
         return found

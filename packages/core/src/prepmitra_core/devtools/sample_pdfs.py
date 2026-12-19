@@ -177,11 +177,20 @@ def _canvas():  # noqa: ANN202
     return buffer, pdf
 
 
+def _stroke(pdf, x: float, y: float, colour: tuple[float, float, float]) -> None:  # noqa: ANN001
+    pdf.saveState()
+    pdf.setStrokeColorRGB(*colour)
+    pdf.setLineWidth(1.4)
+    pdf.line(x - 3, y - 4, x + 14, y + 11)
+    pdf.restoreState()
+
+
 def build_paper(
     questions: list[SampleQuestion] | None = None,
     with_instructions: bool = True,
     mark_chosen: bool = False,
     with_answers: bool = False,
+    pen_marks: bool = False,
 ) -> bytes:
     """A text-based mock paper. With ``mark_chosen`` each chosen option is highlighted,
     the way a candidate would mark the paper in a PDF app."""
@@ -224,6 +233,13 @@ def build_paper(
                 pdf.highlightAnnotation(
                     "chosen", (x - 2, at_y - 3, x + width + 2, at_y + SIZE), relative=0
                 )
+            if pen_marks:
+                # A blue stroke through the chosen option, as drawn with a stylus. Where the
+                # answer was wrong, a red stroke through the right one, as when checking.
+                if q.chosen == key:
+                    _stroke(pdf, x, at_y, (0.1, 0.25, 0.85))
+                elif q.chosen and q.answer == key:
+                    _stroke(pdf, x, at_y, (0.85, 0.1, 0.1))
 
         if question.inline_options:
             draw_option("a", LEFT + 14, y)
@@ -341,6 +357,7 @@ def main() -> None:
         "sample-paper.pdf": build_paper(),
         "sample-paper-marked.pdf": build_paper(mark_chosen=True),
         "sample-paper-with-answers.pdf": build_paper(with_answers=True),
+        "sample-paper-pen-marks.pdf": build_paper(pen_marks=True),
         "sample-answer-key.pdf": build_answer_key(),
         "sample-response-sheet.pdf": build_response_sheet(),
     }

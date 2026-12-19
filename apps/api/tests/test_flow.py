@@ -491,3 +491,51 @@ def test_openai_without_a_key_runs_with_ai_off_and_says_why(tmp_path):
     assert config["ai_enabled"] is False
     assert config["ai_provider"] == "openai"
     assert "OPENAI_API_KEY" in config["ai_note"]
+
+
+def test_pen_marks_drawn_on_the_paper_are_read_without_ai(harness_no_ai):
+    harness = harness_no_ai
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": build_paper(pen_marks=True, with_answers=True)})
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+
+    mock = status(client, mock_id)
+    assert mock["answers_source"] == "tick_marks"
+    assert mock["counts"]["not_detected"] == 2  # questions 5 and 12 were left blank
+    assert any("Marks in red" in note for note in mock["notes"])
+    for q in client.get(f"/v1/mocks/{mock_id}/questions").json():
+        expected = CHOSEN[q["number"]]
+        if expected:
+            assert (q["response"]["chosen_option"], q["response"]["capture_source"]) == (
+                expected,
+                "pen_mark",
+            )
+
+    client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={"skip_undetected": True})
+    harness.work()
+    mock = status(client, mock_id)
+    assert (mock["status"], mock["key_source"], mock["score"]) == ("report_ready", "paper", 9.33)
+
+
+def test_marks_can_be_read_again_from_the_answer_sheet(harness_no_ai):
+    harness = harness_no_ai
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": build_paper(pen_marks=True)})
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    q1 = questions[0]
+    # The user changes an answer by hand, then asks for the marks to be read again.
+    client.put(
+        f"/v1/mocks/{mock_id}/responses",
+        json={"responses": [{"question_id": q1["id"], "status": "answered", "chosen_option": "d"}]},
+    )
+    again = client.post(f"/v1/mocks/{mock_id}/responses/reread")
+    assert again.status_code == 200 and again.json()["status"] == "capturing_answers"
+    harness.work()
+    assert status(client, mock_id)["status"] == "answers_ready"
+    q1 = client.get(f"/v1/mocks/{mock_id}/questions").json()[0]
+    assert q1["response"]["chosen_option"] == CHOSEN[1]

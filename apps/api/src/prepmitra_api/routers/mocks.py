@@ -265,6 +265,20 @@ def save_responses(
     return mock_out(mock)
 
 
+@router.post("/mocks/{mock_id}/responses/reread", response_model=MockOut)
+def reread_responses(
+    mock_id: uuid.UUID,
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
+) -> MockOut:
+    """Look for the user's answers in the files again. Replaces what is on the answer sheet."""
+    mock = owned_mock(session, user, mock_id)
+    _require_status(mock, "answers_ready")
+    mock.status = "capturing_answers"
+    jobs.enqueue(session, mock.id, jobs.CAPTURE_ANSWERS)
+    return mock_out(mock)
+
+
 @router.post("/mocks/{mock_id}/responses/confirm", response_model=MockOut)
 def confirm_responses(
     mock_id: uuid.UUID,
