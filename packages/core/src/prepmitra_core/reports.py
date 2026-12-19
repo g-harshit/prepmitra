@@ -102,7 +102,7 @@ def build_report(mock: Mock) -> dict[str, Any]:
         "answers_source": mock.answers_source,
         "notes": list(mock.notes or []),
         "marking": {
-            "marks_per_question": scheme.marks_per_question,
+            "marks_per_question": round(float(scheme.marks), 2),
             "penalty_per_wrong": round(float(scheme.penalty), 2),
         },
         "summary": _tally_dict(tally(results, scheme)),

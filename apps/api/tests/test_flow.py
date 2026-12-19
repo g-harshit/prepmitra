@@ -14,9 +14,8 @@ CHOSEN = {q.number: q.chosen for q in SAMPLE_QUESTIONS}
 
 
 def paper_id(client) -> str:
-    exams = client.get("/v1/exams").json()
-    assert exams[0]["exam_name"] == "UPSC CSE Prelims"
-    paper = exams[0]["papers"][0]
+    exams = {exam["exam_name"]: exam for exam in client.get("/v1/exams").json()}
+    paper = exams["UPSC CSE Prelims"]["papers"][0]
     assert paper["penalty_per_wrong"] == 0.67
     return paper["id"]
 
@@ -379,3 +378,53 @@ def test_excluding_a_question_changes_the_score(harness):
 def test_exam_request_is_recorded(harness):
     client = harness.client()
     assert client.post("/v1/exam-requests", json={"exam_name": "SSC CGL"}).status_code == 201
+
+
+def test_uppcs_prelims_is_offered_with_its_marking(harness):
+    client = harness.client()
+    exams = {exam["exam_name"]: exam for exam in client.get("/v1/exams").json()}
+    assert set(exams) == {"UPPCS Prelims", "UPSC CSE Prelims"}
+    paper = exams["UPPCS Prelims"]["papers"][0]
+    assert paper["paper_name"] == "GS Paper 1"
+    assert paper["question_count"] == 150
+    assert (paper["marks_per_question"], paper["penalty_per_wrong"]) == (1.33, 0.44)
+
+    # The sample paper scored under UPPCS rules: 6 right, 4 wrong.
+    created = client.post(
+        "/v1/mocks",
+        json={"exam_paper_id": paper["id"], "files": ["paper", "answer_key", "response_sheet"]},
+    ).json()
+    files = {
+        "paper": build_paper(),
+        "answer_key": build_answer_key(),
+        "response_sheet": build_response_sheet(),
+    }
+    for kind, data in files.items():
+        target = created["uploads"][kind]
+        assert client.put(target["url"], content=data, headers=target["headers"]).status_code == 204
+    mock_id = created["mock"]["id"]
+    client.post(f"/v1/mocks/{mock_id}/start")
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={})
+    harness.work()
+
+    mock = status(client, mock_id)
+    assert mock["status"] == "report_ready"
+    # 6 * 4/3 - 4 * 4/9 = 8 - 1.78 = 6.22, out of 12 * 4/3 = 16
+    assert (mock["score"], mock["max_score"]) == (6.22, 16.0)
+    report = client.get(f"/v1/mocks/{mock_id}/report").json()
+    assert report["marking"] == {"marks_per_question": 1.33, "penalty_per_wrong": 0.44}
+    assert any("150" in note for note in mock["notes"])
+    type_names = {row["name"] for row in report["by_question_type"]}
+    assert type_names <= {
+        "Direct",
+        "Statement-based",
+        "Assertion and reason",
+        "Match the lists",
+        "Correctly matched pairs",
+        "Arrange in order",
+        "How many of the above",
+        "Untagged",
+    }

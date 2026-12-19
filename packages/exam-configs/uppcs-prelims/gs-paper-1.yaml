@@ -1,0 +1,116 @@
+# Exam settings for the UPPSC Combined State / Upper Subordinate Services (PCS)
+# Preliminary Examination, General Studies Paper 1.
+#
+# 150 questions for 200 marks, so each question is worth 200 / 150 = 1.33 marks.
+# One-third of a question's marks is deducted for a wrong answer, which is 0.44.
+# These values come from coaching-site summaries of the 2026 pattern. Check them
+# against the official UPPSC notification (uppsc.up.nic.in) before launch.
+slug: uppcs-prelims-gs1
+exam_name: UPPCS Prelims
+paper_name: GS Paper 1
+config_version: 1
+
+question_count: 150
+total_marks: 200
+negative_marking:
+  numerator: 1
+  denominator: 3
+options: [a, b, c, d]
+languages: [en, hi]
+
+question_types:
+  - slug: direct
+    name: Direct
+    description: A single factual or conceptual question with four options.
+  - slug: statement_based
+    name: Statement-based
+    description: Numbered statements followed by "which of the statements is/are correct".
+  - slug: assertion_reason
+    name: Assertion and reason
+    description: An Assertion (A) and a Reason (R), asking whether both are true and whether R explains A.
+  - slug: match_the_following
+    name: Match the lists
+    description: List-I matched with List-II, answered with a code.
+  - slug: pairs
+    name: Correctly matched pairs
+    description: Asks which pair is, or is not, correctly matched.
+  - slug: sequence
+    name: Arrange in order
+    description: Items to arrange in chronological, geographical or another order.
+  - slug: how_many
+    name: How many of the above
+    description: Numbered statements or pairs, answered with only one, only two, all, or none.
+
+topics:
+  - slug: history
+    name: History and Culture
+    subtopics:
+      - { slug: ancient_india, name: Ancient India }
+      - { slug: medieval_india, name: Medieval India }
+      - { slug: modern_india, name: Modern India }
+      - { slug: national_movement, name: Indian National Movement }
+      - { slug: art_culture, name: Art and Culture }
+      - { slug: world_history, name: World History }
+  - slug: geography
+    name: Geography
+    subtopics:
+      - { slug: physical_geography, name: Physical Geography }
+      - { slug: indian_geography, name: Indian Geography }
+      - { slug: world_geography, name: World Geography }
+      - { slug: human_economic_geography, name: Human and Economic Geography }
+      - { slug: population_census, name: Population and Census }
+  - slug: polity
+    name: Polity and Governance
+    subtopics:
+      - { slug: constitution_basics, name: "Constitution, Preamble and Features" }
+      - { slug: rights_dpsp_duties, name: "Fundamental Rights, DPSP and Duties" }
+      - { slug: parliament_legislatures, name: Parliament and State Legislatures }
+      - { slug: executive, name: Union and State Executive }
+      - { slug: judiciary, name: Judiciary }
+      - { slug: panchayati_raj, name: Panchayati Raj and Local Government }
+      - { slug: bodies, name: Constitutional and Statutory Bodies }
+      - { slug: governance_policy, name: "Public Policy, Rights Issues and Acts" }
+  - slug: economy
+    name: Economy and Social Development
+    subtopics:
+      - { slug: macro_basics, name: National Income and Macroeconomics }
+      - { slug: money_banking, name: "Money, Banking and Financial Markets" }
+      - { slug: fiscal_budget, name: "Fiscal Policy, Budget and Taxation" }
+      - { slug: external_sector, name: External Sector and Trade }
+      - { slug: agriculture, name: Agriculture and Rural Development }
+      - { slug: industry_infra, name: Industry and Infrastructure }
+      - { slug: poverty_inclusion, name: "Poverty, Inclusion and Demographics" }
+      - { slug: social_sector, name: Social Sector Initiatives and Schemes }
+  - slug: environment
+    name: Environment and Ecology
+    subtopics:
+      - { slug: ecology_concepts, name: Ecology Concepts }
+      - { slug: biodiversity, name: Biodiversity and Conservation }
+      - { slug: protected_areas_species, name: Protected Areas and Species }
+      - { slug: climate_change, name: Climate Change }
+      - { slug: pollution, name: Pollution and Waste }
+      - { slug: env_laws_conventions, name: Environmental Laws and Conventions }
+  - slug: general_science
+    name: General Science
+    subtopics:
+      - { slug: physics, name: Physics }
+      - { slug: chemistry, name: Chemistry }
+      - { slug: biology_health, name: Biology and Health }
+      - { slug: space_defence, name: Space and Defence Technology }
+      - { slug: it_emerging_tech, name: IT and Emerging Technologies }
+  - slug: uttar_pradesh
+    name: Uttar Pradesh Special
+    subtopics:
+      - { slug: up_history_culture, name: "History, Art and Culture of Uttar Pradesh" }
+      - { slug: up_geography, name: Geography and Resources of Uttar Pradesh }
+      - { slug: up_economy, name: Economy and Agriculture of Uttar Pradesh }
+      - { slug: up_polity, name: Administration and Polity of Uttar Pradesh }
+      - { slug: up_schemes_current, name: Schemes and Current Affairs of Uttar Pradesh }
+  - slug: current_affairs
+    name: Current Affairs and Miscellaneous
+    subtopics:
+      - { slug: national_events, name: National Events }
+      - { slug: international_relations, name: International Relations and Organisations }
+      - { slug: reports_indices, name: Reports and Indices }
+      - { slug: persons_awards_sports, name: "Persons, Awards and Sports" }
+      - { slug: books_days_misc, name: "Books, Important Days and Miscellaneous" }

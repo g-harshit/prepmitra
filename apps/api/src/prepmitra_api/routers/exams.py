@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from fractions import Fraction
-
 from fastapi import APIRouter, Depends
 from prepmitra_core.models import ExamPaper, ExamRequest, User
+from prepmitra_core.scoring import MarkingScheme
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,8 +25,10 @@ def list_exams(
     )
     exams: dict[str, list[PaperOut]] = {}
     for paper in papers:
-        penalty = Fraction(str(paper.marks_per_question)) * Fraction(
-            paper.negative_numerator, paper.negative_denominator or 1
+        scheme = MarkingScheme(
+            marks_per_question=paper.marks_per_question,
+            negative_numerator=paper.negative_numerator,
+            negative_denominator=paper.negative_denominator or 1,
         )
         exams.setdefault(paper.exam_name, []).append(
             PaperOut(
@@ -35,8 +36,8 @@ def list_exams(
                 slug=paper.slug,
                 paper_name=paper.paper_name,
                 question_count=paper.question_count,
-                marks_per_question=paper.marks_per_question,
-                penalty_per_wrong=round(float(penalty), 2),
+                marks_per_question=round(float(scheme.marks), 2),
+                penalty_per_wrong=round(float(scheme.penalty), 2),
             )
         )
     return [ExamOut(exam_name=name, papers=items) for name, items in exams.items()]
