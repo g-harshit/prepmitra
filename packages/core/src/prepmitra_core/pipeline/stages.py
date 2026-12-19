@@ -107,7 +107,7 @@ def run_extract(ctx: PipelineContext, mock: Mock) -> None:
         add_note(
             mock,
             f"{len(numbers)} questions were found, but {mock.exam_paper.paper_name} "
-            f"normally has {expected}.",
+            f"normally has {expected}. Carry on if this mock is shorter than a full paper.",
         )
     mock.status = "questions_ready"
 

@@ -2,11 +2,12 @@
 
 import type { Exam, FileKind } from "@prepmitra/api-client";
 import { uploadFile } from "@prepmitra/api-client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 
 import { useSession } from "@/components/session";
-import { ErrorNotice } from "@/components/ui";
+import { ActionBar, ErrorNotice } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 
 const LAST_PAPER_KEY = "prepmitra:last-paper";
@@ -27,36 +28,93 @@ function rememberPaper(paperId: string) {
   }
 }
 
-function FileField({
-  label,
-  hint,
-  required,
+function fileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** A place to drop or choose one PDF. */
+function DropZone({
+  title,
+  help,
   file,
   onChange,
   maxMb,
+  large,
 }: {
-  label: string;
-  hint: string;
-  required?: boolean;
+  title: string;
+  help: string;
   file: File | null;
   onChange: (file: File | null) => void;
   maxMb: number;
+  large?: boolean;
 }) {
+  const inputId = useId();
+  const [over, setOver] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const tooLarge = file !== null && file.size > maxMb * 1024 * 1024;
+
+  function take(candidate: File | undefined) {
+    if (!candidate) return;
+    const isPdf = candidate.type === "application/pdf" || candidate.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      setRefused(`${candidate.name} is not a PDF.`);
+      return;
+    }
+    setRefused(null);
+    onChange(candidate);
+  }
+
   return (
-    <div>
-      <label className="label">
-        {label} {required ? "" : <span className="font-normal text-muted">(optional)</span>}
-      </label>
+    <div
+      onDragOver={(event) => {
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        take(event.dataTransfer.files[0]);
+      }}
+      className={`flex flex-col gap-2 rounded-md border-[1.5px] border-dashed px-4 transition-colors ${
+        large && !file ? "py-7" : "py-4"
+      } ${over ? "border-ink bg-print-pale" : file ? "border-ink bg-sheet" : "border-print-line bg-sheet"}`}
+    >
+      <p className={large ? "display text-xl" : "font-semibold"}>{title}</p>
+      {file ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="break-all font-medium">{file.name}</span>
+          <span className={`text-sm ${tooLarge ? "font-semibold text-wrong" : "text-ink-soft"}`}>
+            {fileSize(file.size)}
+            {tooLarge ? `, over the ${maxMb} MB limit` : ""}
+          </span>
+          <button className="btn btn-small btn-quiet" onClick={() => onChange(null)}>
+            Remove
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="hint">{help}</p>
+          <div>
+            <label htmlFor={inputId} className={`btn btn-small ${large ? "btn-primary" : ""}`}>
+              Choose a PDF
+            </label>
+            <span className="hint ml-3 hidden sm:inline">or drop it here</span>
+          </div>
+        </>
+      )}
+      {refused && <p className="text-sm font-semibold text-wrong">{refused}</p>}
       <input
+        id={inputId}
         type="file"
         accept="application/pdf,.pdf"
-        className="field file:mr-3 file:rounded-md file:border-0 file:bg-brand-soft file:px-3 file:py-1 file:text-sm file:text-brand"
-        onChange={(event) => onChange(event.target.files?.[0] ?? null)}
+        className="sr-only"
+        onChange={(event) => {
+          take(event.target.files?.[0]);
+          event.target.value = "";
+        }}
       />
-      <p className={`mt-1 text-sm ${tooLarge ? "text-bad" : "text-muted"}`}>
-        {tooLarge ? `This file is larger than ${maxMb} MB.` : hint}
-      </p>
     </div>
   );
 }
@@ -118,7 +176,7 @@ export default function NewMock() {
         setProgress(`Uploading the ${kind.replace("_", " ")}…`);
         await uploadFile(created.uploads[kind], files[kind] as File);
       }
-      setProgress("Starting the analysis…");
+      setProgress("Starting…");
       await api.startMock(created.mock.id);
       rememberPaper(paperId);
       router.push(`/mocks/${created.mock.id}`);
@@ -129,7 +187,7 @@ export default function NewMock() {
   }
 
   async function requestExam() {
-    const name = window.prompt("Which exam should we add?");
+    const name = window.prompt("Which exam should be added?");
     if (!name || name.trim().length < 2) return;
     try {
       await api.requestExam(name.trim());
@@ -139,16 +197,19 @@ export default function NewMock() {
     }
   }
 
+  const nothingForAnswers = !responseSheet;
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-5">
-      <div>
-        <h1 className="text-xl font-semibold">Analyze a mock</h1>
-        <p className="hint">Choose the exam, then upload the mock paper as a PDF.</p>
+    <div className="mx-auto flex max-w-2xl flex-col gap-8">
+      <div className="flex flex-col gap-2">
+        <Link href="/" className="btn btn-small btn-quiet -ml-2 self-start">
+          Back to your mocks
+        </Link>
+        <h1 className="display text-4xl">Analyze a mock</h1>
       </div>
 
-      <section className="card flex flex-col gap-4">
-        <h2 className="font-medium">1. Exam</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <section className="flex flex-col gap-3">
+        <h2 className="display text-xl">Which exam is this mock for?</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="exam">
               Exam
@@ -183,59 +244,63 @@ export default function NewMock() {
             </select>
           </div>
         </div>
-        {selectedPaper && (
-          <p className="hint">
-            {selectedPaper.question_count} questions, {selectedPaper.marks_per_question} marks each,{" "}
-            {selectedPaper.penalty_per_wrong} deducted for a wrong answer.
-          </p>
-        )}
         <p className="hint">
+          {selectedPaper &&
+            `Scored as ${selectedPaper.marks_per_question} marks for a right answer and ${selectedPaper.penalty_per_wrong} off for a wrong one. `}
           {requested ? (
-            "Thanks. Your request is recorded."
+            "Your exam request is recorded."
           ) : (
-            <button className="text-brand underline" onClick={requestExam}>
-              Request my exam
+            <button className="font-semibold text-ink underline underline-offset-4" onClick={requestExam}>
+              Preparing for another exam? Request it
             </button>
           )}
         </p>
       </section>
 
-      <section className="card flex flex-col gap-4">
-        <h2 className="font-medium">2. Files</h2>
-        <FileField
-          label="Mock paper"
-          hint={`PDF, up to ${config.max_file_mb} MB and ${config.max_pages} pages. English, Hindi or both.`}
-          required
+      <section className="flex flex-col gap-3">
+        <h2 className="display text-xl">Upload the paper</h2>
+        <DropZone
+          large
+          title="Mock paper"
+          help={`The question paper as a PDF, up to ${config.max_file_mb} MB and ${config.max_pages} pages. English, Hindi or both. If you ticked your answers on it, upload that copy.`}
           file={paper}
           onChange={setPaper}
           maxMb={config.max_file_mb}
         />
-        <FileField
-          label="Answer key"
-          hint={
-            config.ai_enabled
-              ? "Without one, AI generates a key and marks the answers it is unsure about."
-              : "Without one, you enter the correct answers yourself after the report."
-          }
-          file={answerKey}
-          onChange={setAnswerKey}
-          maxMb={config.max_file_mb}
-        />
-        <FileField
-          label="Response sheet"
-          hint="Your answers, downloaded from the test platform. Without it, tick marks on the paper are read, or you enter your answers."
-          file={responseSheet}
-          onChange={setResponseSheet}
-          maxMb={config.max_file_mb}
-        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <DropZone
+            title="Answer key, if you have it"
+            help={
+              config.ai_enabled
+                ? "Without it, AI works out the answers and marks the ones it is unsure about."
+                : "Without it, you set the right answers yourself after the report."
+            }
+            file={answerKey}
+            onChange={setAnswerKey}
+            maxMb={config.max_file_mb}
+          />
+          <DropZone
+            title="Response sheet, if you have it"
+            help="The record of your answers from the test platform."
+            file={responseSheet}
+            onChange={setResponseSheet}
+            maxMb={config.max_file_mb}
+          />
+        </div>
+        {paper && nothingForAnswers && (
+          <p className="hint">
+            With no response sheet, tick marks on the paper are read. If there are none, you fill in your answers
+            on a bubble sheet.
+          </p>
+        )}
       </section>
 
-      <section className="card flex flex-col gap-4">
-        <h2 className="font-medium">3. Name</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <section className="flex flex-col gap-3">
+        <h2 className="display text-xl">Name it, so you can find it later</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="title">
-              Title <span className="font-normal text-muted">(optional)</span>
+              Title
             </label>
             <input
               id="title"
@@ -248,7 +313,7 @@ export default function NewMock() {
           </div>
           <div>
             <label className="label" htmlFor="provider">
-              Test provider <span className="font-normal text-muted">(optional)</span>
+              Test provider
             </label>
             <input
               id="provider"
@@ -259,15 +324,19 @@ export default function NewMock() {
             />
           </div>
         </div>
+        <p className="hint">Both are optional.</p>
       </section>
 
       <ErrorNotice message={error} />
-      <div className="flex items-center gap-3">
+
+      <ActionBar>
+        <p className="hint">
+          {progress ?? (paper ? "Next, you check the questions that were read." : "Choose the mock paper to continue.")}
+        </p>
         <button className="btn btn-primary" disabled={!canSubmit} onClick={submit}>
-          {progress ?? "Upload and analyze"}
+          {progress ? "Uploading…" : "Upload and read the paper"}
         </button>
-        {!paper && <span className="hint">Choose the mock paper to continue.</span>}
-      </div>
+      </ActionBar>
     </div>
   );
 }

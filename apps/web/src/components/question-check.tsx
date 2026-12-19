@@ -3,10 +3,14 @@
 import type { Mock, Question } from "@prepmitra/api-client";
 import { useEffect, useState } from "react";
 
-import { ErrorNotice, QuestionBody } from "@/components/ui";
+import { ActionBar, ErrorNotice, QuestionBody } from "@/components/ui";
 import { api, errorMessage, OPTION_KEYS } from "@/lib/api";
 
 const LOW_CONFIDENCE = 0.7;
+
+function firstLine(question: Question): string {
+  return (question.text_en ?? question.text_hi ?? "").split("\n")[0] || "No text was read";
+}
 
 function Editor({
   mockId,
@@ -46,15 +50,25 @@ function Editor({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex max-w-[68ch] flex-col gap-3">
       <div>
-        <label className="label">Question text</label>
-        <textarea className="field min-h-28" value={text} onChange={(event) => setText(event.target.value)} />
+        <label className="label" htmlFor={`text-${question.id}`}>
+          Question text
+        </label>
+        <textarea
+          id={`text-${question.id}`}
+          className="field min-h-32"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
       </div>
       {OPTION_KEYS.map((key) => (
         <div key={key} className="flex items-center gap-2">
-          <span className="w-6 text-sm font-medium">({key})</span>
+          <label htmlFor={`option-${question.id}-${key}`} className="w-7 text-sm font-semibold">
+            ({key})
+          </label>
           <input
+            id={`option-${question.id}-${key}`}
             className="field"
             value={options[key]}
             onChange={(event) => setOptions({ ...options, [key]: event.target.value })}
@@ -64,9 +78,9 @@ function Editor({
       <ErrorNotice message={error} />
       <div className="flex gap-2">
         <button className="btn btn-primary btn-small" disabled={saving} onClick={save}>
-          Save
+          Save question
         </button>
-        <button className="btn btn-small" onClick={onCancel}>
+        <button className="btn btn-small btn-quiet" onClick={onCancel}>
           Cancel
         </button>
       </div>
@@ -76,8 +90,8 @@ function Editor({
 
 export function QuestionCheck({ mock, onDone }: { mock: Mock; onDone: (mock: Mock) => void }) {
   const [questions, setQuestions] = useState<Question[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [onlyDoubtful, setOnlyDoubtful] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -107,86 +121,106 @@ export function QuestionCheck({ mock, onDone }: { mock: Mock; onDone: (mock: Moc
     }
   }
 
-  if (!questions) return error ? <ErrorNotice message={error} /> : <p className="hint">Loading questions…</p>;
+  if (!questions) return error ? <ErrorNotice message={error} /> : <p className="hint">Loading the questions…</p>;
 
   const doubtful = questions.filter((q) => !q.excluded && q.confidence < LOW_CONFIDENCE);
-  const excluded = questions.filter((q) => q.excluded).length;
-  const shown = onlyDoubtful ? doubtful : questions;
+  const included = questions.filter((q) => !q.excluded).length;
+  const complete = included - doubtful.length;
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="card flex flex-col gap-3">
-        <h2 className="font-medium">Check the questions</h2>
-        <p className="text-sm">
-          {questions.length} questions were read from the paper.
-          {doubtful.length > 0
-            ? ` ${doubtful.length} look incomplete and are marked below. Fix them or exclude them.`
-            : " All of them look complete."}
-          {excluded > 0 ? ` ${excluded} excluded.` : ""}
-        </p>
-        {questions.length !== mock.expected_questions && (
-          <p className="notice border-warn-soft bg-warn-soft text-warn">
-            {mock.paper_name} normally has {mock.expected_questions} questions. Continue if this mock is
-            shorter. If questions are missing, the paper may not have been read fully.
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          <button className="btn btn-primary" disabled={confirming} onClick={confirm}>
-            Questions look right, continue
-          </button>
-          {doubtful.length > 0 && (
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={onlyDoubtful} onChange={(e) => setOnlyDoubtful(e.target.checked)} />
-              Show only the {doubtful.length} to check
-            </label>
-          )}
-        </div>
-        <ErrorNotice message={error} />
-      </div>
-
-      <ul className="flex flex-col gap-3">
-        {shown.map((question) => {
-          const low = question.confidence < LOW_CONFIDENCE;
-          return (
-            <li
-              key={question.id}
-              className={`card ${question.excluded ? "opacity-60" : ""} ${low && !question.excluded ? "border-warn" : ""}`}
-            >
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold">Question {question.number}</span>
-                  {low && !question.excluded && <span className="pill bg-warn-soft text-warn">Check this</span>}
-                  {question.excluded && <span className="pill bg-canvas text-muted">Excluded</span>}
-                  {question.source === "vision" && <span className="pill bg-brand-soft text-brand">Read from scan</span>}
-                </div>
-                <div className="flex gap-2">
-                  {!question.excluded && editing !== question.id && (
+  function row(question: Question) {
+    const isOpen = open === question.id || editing === question.id;
+    const low = !question.excluded && question.confidence < LOW_CONFIDENCE;
+    return (
+      <li key={question.id} className={question.excluded ? "bg-desk/60" : ""}>
+        <button
+          className="flex w-full items-baseline gap-3 px-4 py-3 text-left"
+          aria-expanded={isOpen}
+          onClick={() => {
+            setOpen(isOpen ? null : question.id);
+            setEditing(null);
+          }}
+        >
+          <span className="numerals w-8 shrink-0 text-right text-lg">{question.number}</span>
+          <span className={`min-w-0 flex-1 truncate ${question.excluded ? "text-ink-soft line-through" : ""}`}>
+            {firstLine(question)}
+          </span>
+          {low && <span className="tag bg-unsure-pale text-unsure">Needs a look</span>}
+          {question.excluded && <span className="tag bg-desk text-ink-soft">Left out</span>}
+          <span className="hint shrink-0">{isOpen ? "Close" : "Open"}</span>
+        </button>
+        {isOpen && (
+          <div className="flex flex-col gap-4 px-4 pb-5 pl-[3.75rem]">
+            {editing === question.id ? (
+              <Editor
+                mockId={mock.id}
+                question={question}
+                onSaved={(saved) => {
+                  replace(saved);
+                  setEditing(null);
+                }}
+                onCancel={() => setEditing(null)}
+              />
+            ) : (
+              <>
+                <QuestionBody textEn={question.text_en} textHi={question.text_hi} options={question.options} />
+                <div className="flex flex-wrap gap-2">
+                  {!question.excluded && (
                     <button className="btn btn-small" onClick={() => setEditing(question.id)}>
-                      Edit
+                      Fix the text
                     </button>
                   )}
-                  <button className="btn btn-small" onClick={() => toggleExcluded(question)}>
-                    {question.excluded ? "Include" : "Exclude"}
+                  <button className="btn btn-small btn-quiet" onClick={() => toggleExcluded(question)}>
+                    {question.excluded ? "Put it back in" : "Leave this question out"}
                   </button>
                 </div>
-              </div>
-              {editing === question.id ? (
-                <Editor
-                  mockId={mock.id}
-                  question={question}
-                  onSaved={(saved) => {
-                    replace(saved);
-                    setEditing(null);
-                  }}
-                  onCancel={() => setEditing(null)}
-                />
-              ) : (
-                <QuestionBody textEn={question.text_en} textHi={question.text_hi} options={question.options} />
-              )}
-            </li>
-          );
-        })}
-      </ul>
+              </>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-2">
+        <h2 className="display text-2xl">
+          {questions.length} questions were read.{" "}
+          {doubtful.length === 0 ? "All look complete." : `${doubtful.length} need a look.`}
+        </h2>
+        <p className="max-w-[62ch] text-ink-soft">
+          {doubtful.length === 0
+            ? "Open any question to see how it was read. If one is wrong, fix its text or leave it out."
+            : "The marked questions seem to be missing text or options. Fix them, or leave them out of the analysis."}
+        </p>
+        <ErrorNotice message={error} />
+      </section>
+
+      {doubtful.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h3 className="display text-xl">Needs a look</h3>
+          <ul className="sheet divide-y divide-rule border-l-4 border-l-unsure">{doubtful.map(row)}</ul>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2">
+        {doubtful.length > 0 && <h3 className="display text-xl">Read completely</h3>}
+        <ul className="sheet divide-y divide-rule">
+          {questions.filter((q) => !doubtful.includes(q)).map(row)}
+        </ul>
+      </section>
+
+      <ActionBar>
+        <p className="hint">
+          {complete} complete
+          {doubtful.length > 0 ? `, ${doubtful.length} to check` : ""}
+          {questions.length - included > 0 ? `, ${questions.length - included} left out` : ""}. Next, your
+          answers.
+        </p>
+        <button className="btn btn-primary" disabled={confirming || included === 0} onClick={confirm}>
+          {confirming ? "Saving…" : `Continue with ${included} questions`}
+        </button>
+      </ActionBar>
     </div>
   );
 }

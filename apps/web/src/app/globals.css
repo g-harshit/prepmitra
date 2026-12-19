@@ -1,59 +1,129 @@
 @import "tailwindcss";
 
+/*
+ * The look comes from the exam hall: an OMR answer sheet printed in pink,
+ * filled in with a blue-black ballpoint and marked with a red and a green pen.
+ * Surfaces are sheets and ruled rows, not a stack of cards.
+ */
 @theme inline {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
-    "Noto Sans Devanagari", sans-serif;
-  --color-ink: #1c2330;
-  --color-muted: #5b6577;
-  --color-line: #dfe3ea;
-  --color-surface: #ffffff;
-  --color-canvas: #f5f6f8;
-  --color-brand: #1f5f8b;
-  --color-brand-strong: #184c70;
-  --color-brand-soft: #e8f1f7;
-  --color-good: #18794e;
-  --color-good-soft: #e6f4ec;
-  --color-bad: #b42318;
-  --color-bad-soft: #fdecea;
-  --color-warn: #8a5a00;
-  --color-warn-soft: #fdf3d8;
+  --font-sans: "Anek Latin Variable", "Anek Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-desk: #f3f0f3;
+  --color-sheet: #ffffff;
+  --color-ink: #16213d;
+  --color-ink-soft: #586079;
+  --color-rule: #e3dee5;
+  --color-print: #cf3a78;
+  --color-print-line: #efbfd3;
+  --color-print-pale: #fcebf2;
+  --color-correct: #1b7a4b;
+  --color-correct-pale: #e0f3e7;
+  --color-wrong: #c4261d;
+  --color-wrong-pale: #fbe4e1;
+  --color-unsure: #8a5a00;
+  --color-unsure-pale: #fcf1cf;
+}
+
+html {
+  font-size: 17px;
 }
 
 body {
-  background: var(--color-canvas);
+  background: var(--color-desk);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
 }
 
 @layer components {
-  .card {
-    @apply rounded-xl border border-line bg-surface p-4 sm:p-5;
+  /* Headings and numerals: the same family, narrower and heavier. */
+  .display {
+    font-stretch: 84%;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
   }
+  .numerals {
+    font-stretch: 80%;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  /* The one big number on a screen. Proportional figures sit tighter than tabular ones. */
+  .score {
+    font-stretch: 78%;
+    font-weight: 800;
+    font-variant-numeric: normal;
+    letter-spacing: -0.02em;
+    line-height: 0.95;
+  }
+
+  .sheet {
+    @apply rounded-md border border-rule bg-sheet;
+  }
+
   .btn {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-ink bg-sheet px-5 text-[0.95rem] font-semibold text-ink transition-colors hover:bg-desk disabled:cursor-not-allowed disabled:opacity-45;
   }
   .btn-primary {
-    @apply border-brand bg-brand text-white hover:bg-brand-strong;
-  }
-  .btn-danger {
-    @apply border-bad-soft text-bad hover:bg-bad-soft;
+    @apply bg-ink text-white hover:bg-[#0d1530];
   }
   .btn-small {
-    @apply min-h-8 px-3 text-xs;
+    @apply min-h-9 px-3.5 text-sm;
   }
+  .btn-quiet {
+    @apply border-transparent bg-transparent px-2 font-medium text-ink-soft underline decoration-rule underline-offset-4 hover:bg-transparent hover:text-ink hover:decoration-ink;
+  }
+
   .field {
-    @apply block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft;
+    @apply block min-h-11 w-full rounded-md border border-rule bg-sheet px-3 py-2 text-[0.95rem] text-ink outline-none focus:border-ink;
   }
   .label {
-    @apply mb-1 block text-sm font-medium text-ink;
+    @apply mb-1 block text-sm font-semibold text-ink;
   }
   .hint {
-    @apply text-sm text-muted;
+    @apply text-sm text-ink-soft;
   }
-  .pill {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+
+  .tag {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.8rem] font-semibold;
   }
+
   .notice {
-    @apply rounded-lg border px-3 py-2 text-sm;
+    @apply rounded-md border-l-4 px-3 py-2 text-sm;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .working-bar::after {
+    animation: working 1.6s ease-in-out infinite;
+  }
+}
+.working-bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color-print-pale);
+}
+.working-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 60% 0 0;
+  border-radius: 2px;
+  background: var(--color-print);
+}
+@keyframes working {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
   }
 }

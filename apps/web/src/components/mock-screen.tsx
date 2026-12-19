@@ -5,18 +5,27 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
-import { AnswerGrid } from "@/components/answer-grid";
+import { AnswerSheet } from "@/components/answer-grid";
 import { QuestionCheck } from "@/components/question-check";
 import { ReportView } from "@/components/report-view";
-import { ErrorNotice, Notes, StatusPill } from "@/components/ui";
+import { ErrorNotice, Notes } from "@/components/ui";
 import { api, errorMessage, formatDate } from "@/lib/api";
 
-const WORKING = ["extracting", "capturing_answers", "analyzing"];
-const WORKING_TEXT: Record<string, string> = {
-  extracting: "Reading the questions from your paper. This usually takes under a minute.",
-  capturing_answers: "Looking for your answers in the response sheet or as tick marks on the paper.",
-  analyzing: "Scoring your answers and building the report.",
+const WORKING: Record<string, { title: string; text: string }> = {
+  extracting: {
+    title: "Reading the questions",
+    text: "This usually takes under a minute. Next, you check what was read.",
+  },
+  capturing_answers: {
+    title: "Finding your answers",
+    text: "Looking in the response sheet, then for tick marks on the paper. Next, you confirm them.",
+  },
+  analyzing: {
+    title: "Scoring your answers",
+    text: "Working out your marks and where they were lost. The report opens here when it is ready.",
+  },
 };
+
 const STEPS = [
   { label: "Upload", statuses: ["created", "extracting"] },
   { label: "Check questions", statuses: ["questions_ready", "capturing_answers"] },
@@ -27,21 +36,28 @@ const STEPS = [
 function Steps({ status }: { status: string }) {
   const current = STEPS.findIndex((step) => step.statuses.includes(status));
   return (
-    <ol className="flex flex-wrap gap-2 text-xs">
-      {STEPS.map((step, index) => (
-        <li
-          key={step.label}
-          className={`pill ${
-            index === current
-              ? "bg-brand text-white"
-              : index < current
-                ? "bg-brand-soft text-brand"
-                : "bg-canvas text-muted"
-          }`}
-        >
-          {index + 1}. {step.label}
-        </li>
-      ))}
+    <ol className="flex items-center gap-1.5 text-sm" aria-label="Progress">
+      {STEPS.map((step, index) => {
+        const done = index < current;
+        const active = index === current;
+        return (
+          <li key={step.label} className="flex items-center gap-1.5" aria-current={active ? "step" : undefined}>
+            {index > 0 && <span className={`h-px w-3 sm:w-6 ${done || active ? "bg-ink" : "bg-rule"}`} />}
+            <span
+              className={`numerals flex h-6 w-6 items-center justify-center rounded-full border-[1.5px] text-xs ${
+                active
+                  ? "border-ink bg-ink text-white"
+                  : done
+                    ? "border-ink text-ink"
+                    : "border-print-line text-print"
+              }`}
+            >
+              {index + 1}
+            </span>
+            <span className={`${active ? "font-semibold" : "hidden text-ink-soft sm:inline"}`}>{step.label}</span>
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -58,7 +74,7 @@ export function MockScreen() {
   useEffect(refresh, [refresh]);
 
   // While the worker is busy, ask for the status every two seconds.
-  const working = mock !== null && WORKING.includes(mock.status);
+  const working = mock !== null && mock.status in WORKING;
   useEffect(() => {
     if (!working) return;
     const timer = window.setInterval(refresh, 2000);
@@ -68,55 +84,62 @@ export function MockScreen() {
   if (error && !mock) return <ErrorNotice message={error} />;
   if (!mock) return <p className="hint">Loading…</p>;
 
+  const reportReady = mock.status === "report_ready";
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <Link href="/" className="text-sm text-brand hover:underline">
-          ← All mocks
+        <Link href="/" className="btn btn-small btn-quiet -ml-2 self-start">
+          Back to your mocks
         </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div>
-            <h1 className="text-xl font-semibold">{mock.title || `${mock.paper_name} mock`}</h1>
-            <p className="hint">
-              {mock.exam_name} · {mock.paper_name}
-              {mock.provider_name ? ` · ${mock.provider_name}` : ""} · {formatDate(mock.created_at)}
+            <h1 className="display text-3xl sm:text-4xl">{mock.title || `${mock.paper_name} mock`}</h1>
+            <p className="hint mt-1">
+              {mock.exam_name}, {mock.paper_name}
+              {mock.provider_name ? `, by ${mock.provider_name}` : ""}. Uploaded {formatDate(mock.created_at)}.
             </p>
           </div>
-          <StatusPill status={mock.status} />
+          {!reportReady && mock.status !== "failed" && <Steps status={mock.status} />}
         </div>
-        {mock.status !== "failed" && <Steps status={mock.status} />}
       </div>
 
-      {mock.status !== "report_ready" && <Notes notes={mock.notes} />}
+      {!reportReady && <Notes notes={mock.notes} />}
 
       {working && (
-        <div className="card flex items-center gap-3">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-          <p className="text-sm">{WORKING_TEXT[mock.status]}</p>
+        <div className="sheet flex flex-col gap-3 p-6" role="status">
+          <p className="display text-2xl">{WORKING[mock.status].title}</p>
+          <div className="working-bar max-w-md" />
+          <p className="text-ink-soft">{WORKING[mock.status].text}</p>
+          <p className="hint">You can leave this page. The work carries on and the mock waits in your list.</p>
         </div>
       )}
 
       {mock.status === "failed" && (
-        <div className="card flex flex-col gap-3">
-          <p className="font-medium text-bad">This mock could not be analyzed</p>
-          <p className="text-sm">{mock.failure_reason}</p>
+        <div className="sheet flex flex-col gap-3 border-l-4 border-l-wrong p-6">
+          <p className="display text-2xl">This mock could not be analyzed</p>
+          <p>{mock.failure_reason}</p>
           <div>
             <Link href="/mocks/new" className="btn">
-              Upload again
+              Upload it again
             </Link>
           </div>
         </div>
       )}
 
       {mock.status === "created" && (
-        <div className="card">
-          <p className="text-sm">The upload did not finish. Start again from the upload page.</p>
+        <div className="sheet flex flex-col gap-3 p-6">
+          <p className="display text-2xl">The upload did not finish</p>
+          <div>
+            <Link href="/mocks/new" className="btn">
+              Upload the paper again
+            </Link>
+          </div>
         </div>
       )}
 
       {mock.status === "questions_ready" && <QuestionCheck mock={mock} onDone={setMock} />}
-      {mock.status === "answers_ready" && <AnswerGrid mock={mock} onDone={setMock} />}
-      {mock.status === "report_ready" && <ReportView mock={mock} onMockChange={refresh} />}
+      {mock.status === "answers_ready" && <AnswerSheet mock={mock} onDone={setMock} />}
+      {reportReady && <ReportView mock={mock} onMockChange={refresh} />}
     </div>
   );
 }

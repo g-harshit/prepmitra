@@ -2,10 +2,14 @@ import type { Metadata, Viewport } from "next";
 
 import { SessionGate } from "@/components/session";
 
+// Anek is designed as one family across Latin and Devanagari, so English and
+// Hindi question text sit together. The files are bundled, not fetched.
+import "@fontsource-variable/anek-latin/wdth.css";
+import "@fontsource-variable/anek-devanagari/wdth.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PrepMitra: mock test analyzer",
+  title: "PrepMitra: see where your mock marks went",
   description: "Upload a mock test and see which topics and question types cost you marks.",
 };
 
