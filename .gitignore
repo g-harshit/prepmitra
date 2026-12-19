@@ -1,0 +1,37 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+.next/
+.turbo/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local data: database, uploaded files, rendered pages
+.data/
+*.db
+*.sqlite3
+
+# Mock papers are copyrighted: never commit them
+evals/papers/
+*.pdf
+!packages/core/tests/fixtures/*.pdf
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

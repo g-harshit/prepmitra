@@ -1,0 +1,15 @@
+# Documents
+
+- [PRD: Mock test analyzer](https://claude.ai/artifact/SX8DJhYeixW5Ao4YmrZnmQ)
+- [TRD: Mock test analyzer](https://claude.ai/artifact/A3DCB515P9Q2MEMF1KiU6v)
+
+## Where the code differs from the TRD
+
+- **Unreadable papers.** The TRD fails a mock when under half the expected questions are found.
+  The code fails it only when fewer than 5 are found, and otherwise adds a note about the count,
+  so that shorter sectional mocks can be analyzed.
+- **Page images.** The TRD stores rendered page images. The code renders a page when a stage needs
+  it and stores nothing extra.
+- **API additions.** `GET /v1/config` tells the web app which sign-in methods and limits apply.
+  `POST /v1/auth/dev` is the local developer sign-in, available only when `AUTH_DEV_LOGIN` is on.
+- **Request rate limits** are not built yet. One mock per user is processed at a time.

@@ -1,0 +1,381 @@
+"""End-to-end tests: the API plus the pipeline, on generated sample papers."""
+
+from __future__ import annotations
+
+from prepmitra_core.devtools.sample_pdfs import (
+    SAMPLE_QUESTIONS,
+    build_answer_key,
+    build_paper,
+    build_response_sheet,
+)
+
+ANSWERS = {q.number: q.answer for q in SAMPLE_QUESTIONS}
+CHOSEN = {q.number: q.chosen for q in SAMPLE_QUESTIONS}
+
+
+def paper_id(client) -> str:
+    exams = client.get("/v1/exams").json()
+    assert exams[0]["exam_name"] == "UPSC CSE Prelims"
+    paper = exams[0]["papers"][0]
+    assert paper["penalty_per_wrong"] == 0.67
+    return paper["id"]
+
+
+def create_and_start(client, files: dict[str, bytes], title: str = "Sample mock") -> str:
+    created = client.post(
+        "/v1/mocks",
+        json={"exam_paper_id": paper_id(client), "title": title, "files": list(files)},
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    for kind, data in files.items():
+        target = body["uploads"][kind]
+        uploaded = client.put(target["url"], content=data, headers=target["headers"])
+        assert uploaded.status_code == 204, uploaded.text
+    mock_id = body["mock"]["id"]
+    started = client.post(f"/v1/mocks/{mock_id}/start")
+    assert started.status_code == 200, started.text
+    assert started.json()["status"] == "extracting"
+    return mock_id
+
+
+def status(client, mock_id: str) -> dict:
+    return client.get(f"/v1/mocks/{mock_id}").json()
+
+
+def test_requires_sign_in(harness):
+    anonymous = harness.anonymous()
+    assert anonymous.get("/v1/mocks").status_code == 401
+    assert anonymous.get("/v1/exams").status_code == 401
+    assert anonymous.get("/v1/config").json()["dev_login"] is True
+
+
+def test_full_flow_with_key_and_response_sheet(harness):
+    client = harness.client()
+    mock_id = create_and_start(
+        client,
+        {
+            "paper": build_paper(),
+            "answer_key": build_answer_key(),
+            "response_sheet": build_response_sheet(),
+        },
+    )
+
+    # Stage 1: questions are extracted, then wait for the user's check.
+    harness.work()
+    mock = status(client, mock_id)
+    assert mock["status"] == "questions_ready"
+    assert mock["counts"]["questions"] == 12
+    assert mock["counts"]["low_confidence_questions"] == 0
+    assert any("12 questions were found" in note for note in mock["notes"])
+
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    assert [q["number"] for q in questions] == list(range(1, 13))
+    assert questions[1]["options"]["c"]["en"] == "Narmada"
+    assert questions[0]["key"] is None, "the key must stay hidden until the report"
+
+    # The user fixes one question's wording.
+    fixed = client.patch(
+        f"/v1/mocks/{mock_id}/questions/{questions[1]['id']}",
+        json={"text_en": "Which one of these rivers flows through a rift valley?"},
+    )
+    assert fixed.status_code == 200
+    assert fixed.json()["source"] == "user"
+
+    # Stage 2: answers come from the response sheet.
+    assert client.post(f"/v1/mocks/{mock_id}/questions/confirm").status_code == 200
+    harness.work()
+    mock = status(client, mock_id)
+    assert mock["status"] == "answers_ready"
+    assert mock["answers_source"] == "response_sheet"
+    assert mock["counts"]["not_detected"] == 0
+
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    for q in questions:
+        expected = CHOSEN[q["number"]]
+        assert q["response"]["chosen_option"] == expected
+        assert q["response"]["status"] == ("answered" if expected else "skipped")
+
+    # The user marks one answer as a guess, then confirms.
+    q4 = next(q for q in questions if q["number"] == 4)
+    saved = client.put(
+        f"/v1/mocks/{mock_id}/responses",
+        json={
+            "responses": [
+                {
+                    "question_id": q4["id"],
+                    "status": "answered",
+                    "chosen_option": "a",
+                    "guessed": True,
+                }
+            ]
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    confirmed = client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={})
+    assert confirmed.status_code == 200, confirmed.text
+
+    # Stage 3: report.
+    harness.work()
+    mock = status(client, mock_id)
+    assert mock["status"] == "report_ready"
+    assert mock["key_source"] == "uploaded"
+    # 6 correct, 4 wrong, 2 skipped: 12 - 4 * (2/3) = 9.33
+    assert mock["score"] == 9.33
+    assert mock["max_score"] == 24.0
+
+    report = client.get(f"/v1/mocks/{mock_id}/report").json()
+    summary = report["summary"]
+    assert (summary["correct"], summary["wrong"], summary["skipped"]) == (6, 4, 2)
+    assert summary["marks_lost"] == 2.67
+    assert report["guesses"] == {"guesses": 1, "correct": 1, "wrong": 0, "net_marks": 2.0}
+    assert report["tagged"] is True
+    type_names = {row["name"] for row in report["by_question_type"]}
+    assert {"Direct", "Statement-based", "How many of the above"} <= type_names
+    assert sum(row["total"] for row in report["by_topic"]) == 12
+
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    outcomes = {q["number"]: q["outcome"] for q in questions}
+    assert outcomes[1] == "correct" and outcomes[2] == "wrong" and outcomes[5] == "skipped"
+    assert all(q["key"]["correct_option"] == ANSWERS[q["number"]] for q in questions)
+    # Explanations were written in the background for wrong, skipped and guessed questions.
+    explained = {q["number"] for q in questions if q["has_explanation"]}
+    assert explained == {2, 3, 4, 5, 7, 11, 12}
+
+    # Trends and history.
+    assert len(client.get("/v1/mocks").json()) == 1
+    trends = client.get("/v1/trends").json()
+    assert trends["mocks"][0]["score"] == 9.33
+
+
+def test_tick_marks_and_ai_key(harness):
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": build_paper(mark_chosen=True)})
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+
+    mock = status(client, mock_id)
+    assert mock["status"] == "answers_ready"
+    assert mock["answers_source"] == "tick_marks"
+    assert mock["counts"]["not_detected"] == 2  # questions 5 and 12 have no mark
+
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    for q in questions:
+        expected = CHOSEN[q["number"]]
+        if expected:
+            assert q["response"]["chosen_option"] == expected
+            assert q["response"]["capture_source"] == "annotation"
+        else:
+            assert q["response"]["status"] == "not_detected"
+
+    # Unanswered questions block confirmation until the user decides.
+    blocked = client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={})
+    assert blocked.status_code == 422
+    assert "2 questions have no answer yet" in blocked.json()["detail"]
+    ok = client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={"skip_undetected": True})
+    assert ok.status_code == 200
+
+    harness.work()
+    mock = status(client, mock_id)
+    assert mock["status"] == "report_ready"
+    assert mock["key_source"] == "ai"
+    # Each batch was answered twice so that agreement can be measured.
+    assert harness.ai.calls.count("answer_questions") == 4
+
+    # Overriding an AI answer is recorded and changes the score.
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    q2 = next(q for q in questions if q["number"] == 2)
+    assert q2["key"]["source"] == "ai"
+    before = mock["score"]
+    new_option = "a" if q2["key"]["correct_option"] != "a" else "b"
+    changed = client.patch(
+        f"/v1/mocks/{mock_id}/key/{q2['id']}", json={"correct_option": new_option}
+    )
+    assert changed.status_code == 200
+    assert changed.json()["key"]["user_override"] is True
+    mock = status(client, mock_id)
+    assert mock["key_source"] == "ai_edited"
+    assert mock["score"] != before
+
+
+def test_manual_flow_without_ai(harness_no_ai):
+    harness = harness_no_ai
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": build_paper()})
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+
+    mock = status(client, mock_id)
+    assert mock["answers_source"] == "manual"
+    assert mock["counts"]["not_detected"] == 12  # an empty grid, not an error
+
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    grid = [
+        {
+            "question_id": q["id"],
+            "status": "answered" if CHOSEN[q["number"]] else "skipped",
+            "chosen_option": CHOSEN[q["number"]],
+        }
+        for q in questions
+    ]
+    assert client.put(f"/v1/mocks/{mock_id}/responses", json={"responses": grid}).status_code == 200
+    assert client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={}).status_code == 200
+    harness.work()
+
+    mock = status(client, mock_id)
+    assert mock["status"] == "report_ready"
+    assert mock["key_source"] == "none"
+    report = client.get(f"/v1/mocks/{mock_id}/report").json()
+    assert report["summary"]["ungraded"] == 12
+    assert report["tagged"] is False
+
+    # The user enters the key by hand.
+    for q in questions:
+        client.patch(
+            f"/v1/mocks/{mock_id}/key/{q['id']}", json={"correct_option": ANSWERS[q["number"]]}
+        )
+    mock = status(client, mock_id)
+    assert mock["key_source"] == "manual"
+    assert mock["score"] == 9.33
+
+    # Explanations need AI.
+    response = client.get(f"/v1/questions/{questions[0]['id']}/explanation")
+    assert response.status_code == 503
+
+
+def test_explanations_practice_and_feedback(harness):
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": build_paper(), "answer_key": build_answer_key()})
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={"skip_undetected": True})
+    harness.work()
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    q1 = questions[0]
+
+    english = client.get(f"/v1/questions/{q1['id']}/explanation").json()
+    assert english["language"] == "english"
+    assert english["correct_option"] == "b"
+    assert [o["key"] for o in english["options"]] == ["a", "b", "c", "d"]
+    assert [o["is_correct"] for o in english["options"]] == [False, True, False, False]
+
+    # The user switches to Hinglish. A separate version is stored.
+    assert client.patch("/v1/me", json={"explanation_language": "hinglish"}).status_code == 200
+    hinglish = client.get(f"/v1/questions/{q1['id']}/explanation").json()
+    assert hinglish["language"] == "hinglish"
+    calls_before = harness.ai.calls.count("explain")
+    client.get(f"/v1/questions/{q1['id']}/explanation")
+    assert harness.ai.calls.count("explain") == calls_before, "a stored explanation is reused"
+
+    practice = client.post(f"/v1/questions/{q1['id']}/practice").json()
+    assert len(practice) == 3
+    assert all(item["attempt"] is None for item in practice)
+    assert "correct_option" not in practice[0]
+    attempt = client.post(
+        f"/v1/practice/{practice[0]['id']}/attempts", json={"chosen_option": "a"}
+    ).json()
+    assert attempt["correct"] is True
+    again = client.post(f"/v1/questions/{q1['id']}/practice").json()
+    assert again[0]["attempt"]["chosen_option"] == "a"
+    assert harness.ai.calls.count("practice_questions") == 1, "practice questions are reused"
+
+    feedback = client.post(
+        "/v1/feedback", json={"question_id": q1["id"], "kind": "wrong_key", "note": "Check this"}
+    )
+    assert feedback.status_code == 201
+
+
+def test_one_user_cannot_reach_another_users_mock(harness):
+    owner = harness.client("owner@example.com")
+    mock_id = create_and_start(owner, {"paper": build_paper(), "answer_key": build_answer_key()})
+    harness.work()
+    question_id = owner.get(f"/v1/mocks/{mock_id}/questions").json()[0]["id"]
+
+    other = harness.client("other@example.com")
+    assert other.get("/v1/mocks").json() == []
+    assert other.get(f"/v1/mocks/{mock_id}").status_code == 404
+    assert other.get(f"/v1/mocks/{mock_id}/questions").status_code == 404
+    assert other.get(f"/v1/mocks/{mock_id}/report").status_code == 404
+    assert other.delete(f"/v1/mocks/{mock_id}").status_code == 404
+    assert other.post(f"/v1/mocks/{mock_id}/questions/confirm").status_code == 404
+    assert other.get(f"/v1/questions/{question_id}/explanation").status_code == 404
+    assert (
+        other.patch(
+            f"/v1/mocks/{mock_id}/questions/{question_id}", json={"excluded": True}
+        ).status_code
+        == 404
+    )
+    assert owner.get(f"/v1/mocks/{mock_id}").status_code == 200
+
+
+def test_delete_removes_files_and_rows(harness):
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": build_paper(), "answer_key": build_answer_key()})
+    harness.work()
+    stored = list(harness.settings.local_storage_path.rglob("*.pdf"))
+    assert len(stored) == 2
+    assert client.delete(f"/v1/mocks/{mock_id}").status_code == 204
+    assert list(harness.settings.local_storage_path.rglob("*.pdf")) == []
+    assert client.get(f"/v1/mocks/{mock_id}").status_code == 404
+    assert client.get("/v1/mocks").json() == []
+
+
+def test_a_file_that_is_not_a_pdf_fails_with_a_reason(harness):
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": b"this is plain text, not a pdf"})
+    harness.work()
+    mock = status(client, mock_id)
+    assert mock["status"] == "failed"
+    assert "could not be read" in mock["failure_reason"]
+
+
+def test_upload_links_are_signed(harness):
+    client = harness.client()
+    created = client.post(
+        "/v1/mocks", json={"exam_paper_id": paper_id(client), "files": ["paper"]}
+    ).json()
+    url = created["uploads"]["paper"]["url"]
+    tampered = url.replace("paper.pdf", "answer_key.pdf")
+    assert client.put(tampered, content=b"%PDF-1.4").status_code == 403
+    assert client.put(url.split("?")[0] + "?exp=1&sig=bad", content=b"%PDF-1.4").status_code == 403
+    # Starting before the paper is uploaded is refused.
+    assert client.post(f"/v1/mocks/{created['mock']['id']}/start").status_code == 422
+
+
+def test_only_one_mock_is_processed_at_a_time(harness):
+    client = harness.client()
+    create_and_start(client, {"paper": build_paper()})
+    second = client.post("/v1/mocks", json={"exam_paper_id": paper_id(client), "files": ["paper"]})
+    assert second.status_code == 409
+
+
+def test_excluding_a_question_changes_the_score(harness):
+    client = harness.client()
+    mock_id = create_and_start(
+        client,
+        {
+            "paper": build_paper(),
+            "answer_key": build_answer_key(),
+            "response_sheet": build_response_sheet(),
+        },
+    )
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/responses/confirm", json={})
+    harness.work()
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    q2 = next(q for q in questions if q["number"] == 2)  # a wrong answer
+    client.patch(f"/v1/mocks/{mock_id}/questions/{q2['id']}", json={"excluded": True})
+    mock = status(client, mock_id)
+    # 6 correct, 3 wrong: 12 - 3 * (2/3) = 10
+    assert mock["score"] == 10.0
+    assert mock["counts"]["excluded"] == 1
+
+
+def test_exam_request_is_recorded(harness):
+    client = harness.client()
+    assert client.post("/v1/exam-requests", json={"exam_name": "SSC CGL"}).status_code == 201

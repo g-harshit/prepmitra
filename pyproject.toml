@@ -1,0 +1,43 @@
+[project]
+name = "prepmitra"
+version = "0.1.0"
+description = "PrepMitra monorepo: mock test analyzer for competitive exam aspirants"
+requires-python = ">=3.12"
+dependencies = [
+    "prepmitra-ai",
+    "prepmitra-core",
+    "prepmitra-api",
+    "prepmitra-worker",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/ai", "packages/core", "apps/api", "apps/worker"]
+
+[tool.uv.sources]
+prepmitra-ai = { workspace = true }
+prepmitra-core = { workspace = true }
+prepmitra-api = { workspace = true }
+prepmitra-worker = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "httpx>=0.27",
+    "reportlab>=4",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["packages/core/tests", "packages/ai/tests", "apps/api/tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]

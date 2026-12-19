@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
+    "Noto Sans Devanagari", sans-serif;
+  --color-ink: #1c2330;
+  --color-muted: #5b6577;
+  --color-line: #dfe3ea;
+  --color-surface: #ffffff;
+  --color-canvas: #f5f6f8;
+  --color-brand: #1f5f8b;
+  --color-brand-strong: #184c70;
+  --color-brand-soft: #e8f1f7;
+  --color-good: #18794e;
+  --color-good-soft: #e6f4ec;
+  --color-bad: #b42318;
+  --color-bad-soft: #fdecea;
+  --color-warn: #8a5a00;
+  --color-warn-soft: #fdf3d8;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-surface p-4 sm:p-5;
+  }
+  .btn {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-brand bg-brand text-white hover:bg-brand-strong;
+  }
+  .btn-danger {
+    @apply border-bad-soft text-bad hover:bg-bad-soft;
+  }
+  .btn-small {
+    @apply min-h-8 px-3 text-xs;
+  }
+  .field {
+    @apply block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-ink;
+  }
+  .hint {
+    @apply text-sm text-muted;
+  }
+  .pill {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+  }
+  .notice {
+    @apply rounded-lg border px-3 py-2 text-sm;
+  }
+}

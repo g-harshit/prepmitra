@@ -1,0 +1,80 @@
+"""The one interface the pipeline uses for AI work.
+
+The pipeline never imports a vendor SDK. To change vendor, write another class
+with these methods and return it from ``build_provider``.
+"""
+
+from __future__ import annotations
+
+from typing import Protocol
+
+from .schemas import (
+    AIResult,
+    Explanation,
+    ExplanationLanguage,
+    ExtractedQuestion,
+    KeyAnswer,
+    MarkedAnswer,
+    PracticeQuestion,
+    QuestionInput,
+    SheetAnswer,
+    TagAnswer,
+    TagChoice,
+)
+
+
+class AIProvider(Protocol):
+    name: str
+
+    def read_questions(self, page_images: list[bytes]) -> AIResult[list[ExtractedQuestion]]:
+        """Read the questions printed on scanned pages (PNG bytes)."""
+        ...
+
+    def read_response_sheet(
+        self, text: str | None, page_images: list[bytes]
+    ) -> AIResult[list[SheetAnswer]]:
+        """Read the candidate's chosen options from a response sheet."""
+        ...
+
+    def detect_marks(
+        self, page_image: bytes, question_numbers: list[int]
+    ) -> AIResult[list[MarkedAnswer]]:
+        """Find the option marked by pen for each listed question on one page."""
+        ...
+
+    def answer_questions(
+        self, exam: str, questions: list[QuestionInput]
+    ) -> AIResult[list[KeyAnswer]]:
+        """Decide the correct option for each question."""
+        ...
+
+    def tag_questions(
+        self,
+        exam: str,
+        questions: list[QuestionInput],
+        subtopics: list[TagChoice],
+        question_types: list[TagChoice],
+    ) -> AIResult[list[TagAnswer]]:
+        """Pick a subtopic and question type for each question from fixed lists."""
+        ...
+
+    def explain(
+        self,
+        exam: str,
+        question: QuestionInput,
+        correct_option: str,
+        language: ExplanationLanguage,
+    ) -> AIResult[Explanation]:
+        """Explain why the correct option is right and each other option is wrong."""
+        ...
+
+    def practice_questions(
+        self,
+        exam: str,
+        question: QuestionInput,
+        correct_option: str,
+        paper_language: str,
+        count: int,
+    ) -> AIResult[list[PracticeQuestion]]:
+        """Write new questions on the concepts in the question's other options."""
+        ...

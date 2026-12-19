@@ -1,0 +1,87 @@
+"""Configuration, read from environment variables and an optional .env file."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def find_repo_root(start: Path | None = None) -> Path:
+    """Walk up from ``start`` to the folder that holds ``packages/exam-configs``."""
+    here = (start or Path.cwd()).resolve()
+    for folder in [here, *here.parents]:
+        if (folder / "packages" / "exam-configs").is_dir():
+            return folder
+    return here
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(find_repo_root() / ".env"), env_file_encoding="utf-8", extra="ignore"
+    )
+
+    # Database. PostgreSQL in normal use; SQLite works for a quick local run.
+    database_url: str = "postgresql+psycopg://prepmitra:prepmitra@localhost:5432/prepmitra"
+
+    # File storage: "s3" for Cloudflare R2 (or any S3-compatible store), "local" for a folder.
+    storage_backend: Literal["local", "s3"] = "local"
+    local_storage_dir: str = ".data/storage"
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
+    # Set only to point at a non-R2 S3 endpoint, such as MinIO.
+    s3_endpoint_url: str = ""
+    signed_url_seconds: int = 600
+
+    # Sign-in.
+    session_secret: str = "dev-only-secret-change-me"
+    session_days: int = 30
+    google_client_id: str = ""
+    # Adds a no-password sign-in for local development. Never enable in production.
+    auth_dev_login: bool = False
+    cookie_secure: bool = False
+
+    # AI: "openai", "fake" (offline placeholder answers) or "none".
+    ai_provider: Literal["none", "fake", "openai"] = "none"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-6.3-astra"
+    openai_vision_model: str = ""
+    openai_image_detail: str = "high"
+    # Optional prices in USD per million tokens, used only to estimate cost in the usage log.
+    ai_input_price_per_million: float = 0.0
+    ai_output_price_per_million: float = 0.0
+
+    # Upload limits (working assumptions from the PRD).
+    max_file_mb: int = 50
+    max_pages: int = 100
+
+    # Where the web app runs, for CORS when it calls the API directly.
+    web_origin: str = "http://localhost:3000"
+
+    exam_config_dir: str = ""
+
+    @property
+    def exam_config_path(self) -> Path:
+        if self.exam_config_dir:
+            return Path(self.exam_config_dir)
+        return find_repo_root() / "packages" / "exam-configs"
+
+    @property
+    def local_storage_path(self) -> Path:
+        path = Path(self.local_storage_dir)
+        return path if path.is_absolute() else find_repo_root() / path
+
+    @property
+    def s3_endpoint(self) -> str:
+        if self.s3_endpoint_url:
+            return self.s3_endpoint_url
+        return f"https://{self.r2_account_id}.r2.cloudflarestorage.com"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,98 @@
+# Exam settings for UPSC Civil Services Preliminary Examination, General Studies Paper 1.
+# Adding an exam means adding a file like this one. No code changes are needed.
+# Check the marking values against the current UPSC notification before launch.
+slug: upsc-cse-prelims-gs1
+exam_name: UPSC CSE Prelims
+paper_name: GS Paper 1
+config_version: 1
+
+question_count: 100
+marks_per_question: 2
+# Marks deducted for a wrong answer, as a fraction of the question's marks.
+negative_marking:
+  numerator: 1
+  denominator: 3
+options: [a, b, c, d]
+languages: [en, hi]
+
+question_types:
+  - slug: direct
+    name: Direct
+    description: A single factual or conceptual question with four options.
+  - slug: statement_based
+    name: Statement-based
+    description: Numbered statements followed by "which of the statements is/are correct".
+  - slug: how_many
+    name: How many of the above
+    description: Numbered statements or pairs, answered with only one, only two, all, or none.
+  - slug: match_the_following
+    name: Match the following
+    description: Two lists or pairs to match, including "how many pairs are correctly matched".
+  - slug: assertion_reason
+    name: Assertion and reason
+    description: Two statements where the second may or may not explain the first.
+
+topics:
+  - slug: history
+    name: History and Culture
+    subtopics:
+      - { slug: ancient_india, name: Ancient India }
+      - { slug: medieval_india, name: Medieval India }
+      - { slug: modern_india, name: Modern India and Freedom Struggle }
+      - { slug: art_culture, name: Art and Culture }
+      - { slug: post_independence, name: Post-independence India }
+  - slug: geography
+    name: Geography
+    subtopics:
+      - { slug: physical_geography, name: Physical Geography }
+      - { slug: indian_geography, name: Indian Geography }
+      - { slug: world_geography, name: World Geography }
+      - { slug: human_economic_geography, name: Human and Economic Geography }
+      - { slug: map_based, name: Map-based and Places in News }
+  - slug: polity
+    name: Polity and Governance
+    subtopics:
+      - { slug: constitution_basics, name: "Constitution, Preamble and Features" }
+      - { slug: rights_dpsp_duties, name: "Fundamental Rights, DPSP and Duties" }
+      - { slug: parliament_legislatures, name: Parliament and State Legislatures }
+      - { slug: executive, name: Union and State Executive }
+      - { slug: judiciary, name: Judiciary }
+      - { slug: federalism_local, name: Federalism and Local Government }
+      - { slug: bodies, name: Constitutional and Statutory Bodies }
+      - { slug: governance_policy, name: "Governance, Acts and Policies" }
+  - slug: economy
+    name: Economy
+    subtopics:
+      - { slug: macro_basics, name: National Income and Macroeconomics }
+      - { slug: money_banking, name: "Money, Banking and Financial Markets" }
+      - { slug: fiscal_budget, name: "Fiscal Policy, Budget and Taxation" }
+      - { slug: external_sector, name: External Sector and Trade }
+      - { slug: agriculture, name: Agriculture and Food Security }
+      - { slug: industry_infra, name: Industry and Infrastructure }
+      - { slug: inclusion_schemes, name: "Poverty, Inclusion and Economic Schemes" }
+  - slug: environment
+    name: Environment and Ecology
+    subtopics:
+      - { slug: ecology_concepts, name: Ecology Concepts }
+      - { slug: biodiversity, name: Biodiversity and Conservation }
+      - { slug: protected_areas_species, name: Protected Areas and Species }
+      - { slug: climate_change, name: Climate Change }
+      - { slug: pollution, name: Pollution and Waste }
+      - { slug: env_laws_conventions, name: Environmental Laws and Conventions }
+  - slug: science_tech
+    name: Science and Technology
+    subtopics:
+      - { slug: biology_health, name: Biology and Health }
+      - { slug: physics_chemistry, name: Physics and Chemistry in Everyday Life }
+      - { slug: space, name: Space }
+      - { slug: defence, name: Defence Technology }
+      - { slug: it_emerging_tech, name: IT and Emerging Technologies }
+      - { slug: biotechnology, name: Biotechnology }
+  - slug: current_affairs
+    name: Current Affairs and Miscellaneous
+    subtopics:
+      - { slug: international_relations, name: International Relations and Organisations }
+      - { slug: government_schemes, name: Government Schemes and Initiatives }
+      - { slug: reports_indices, name: Reports and Indices }
+      - { slug: persons_awards_sports, name: "Persons, Awards and Sports" }
+      - { slug: miscellaneous, name: Miscellaneous }

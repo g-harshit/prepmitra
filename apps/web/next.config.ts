@@ -1,0 +1,30 @@
+import type { NextConfig } from "next";
+
+// Where the API runs. The web app proxies /v1 to it, so the browser talks to one
+// origin and the session cookie needs no cross-site setup.
+const apiUrl = process.env.API_URL ?? "http://localhost:8000";
+
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
+  transpilePackages: ["@prepmitra/api-client"],
+  experimental: {
+    // With local file storage, PDF uploads pass through the /v1 proxy below, and
+    // Next.js buffers at most 10 MB by default. The API enforces the real limit
+    // (MAX_FILE_MB, 50 by default). With Cloudflare R2 uploads go straight to R2.
+    proxyClientMaxBodySize: "60mb",
+  },
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+  async rewrites() {
+    return [{ source: "/v1/:path*", destination: `${apiUrl}/v1/:path*` }];
+  },
+};
+
+export default nextConfig;

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: prepmitra
+          POSTGRES_PASSWORD: prepmitra
+          POSTGRES_DB: prepmitra_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U prepmitra"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run ruff check .
+      - name: Tests on SQLite
+        run: uv run pytest
+      - name: API tests on PostgreSQL
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://prepmitra:prepmitra@localhost:5432/prepmitra_test
+        run: uv run pytest apps/api
+      - name: Migrations apply cleanly
+        env:
+          DATABASE_URL: postgresql+psycopg://prepmitra:prepmitra@localhost:5432/prepmitra_test
+        run: |
+          uv run python -c "from prepmitra_core import db; from prepmitra_core.models import Base; Base.metadata.drop_all(db.configure())"
+          uv run alembic upgrade head
+          uv run python -m prepmitra_core.devtools.seed
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @prepmitra/web lint
+      - run: pnpm --filter @prepmitra/web typecheck
+      - run: pnpm --filter @prepmitra/web build
