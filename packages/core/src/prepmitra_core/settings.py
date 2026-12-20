@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     # AI: "openai", "fake" (offline placeholder answers) or "none".
     ai_provider: Literal["none", "fake", "openai"] = "none"
     openai_api_key: str = ""
-    openai_model: str = "gpt-6.3-astra"
+    openai_model: str = "gpt-6.1-terra"
     openai_vision_model: str = ""
     openai_image_detail: str = "high"
     # Optional prices in USD per million tokens, used only to estimate cost in the usage log.

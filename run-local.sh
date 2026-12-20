@@ -57,7 +57,7 @@ SESSION_SECRET=$secret
 AUTH_DEV_LOGIN=true
 AI_PROVIDER=fake
 OPENAI_API_KEY=
-OPENAI_MODEL=gpt-6.3-astra
+OPENAI_MODEL=gpt-6.1-terra
 ENV
 fi
 mkdir -p .data
