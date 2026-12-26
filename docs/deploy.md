@@ -58,10 +58,18 @@ service's own disk, which Render clears on every restart.
 
 ## The free plan
 
-Both services start on Render's free plan: about 512 MB of memory, and a service that has had
-no visitors for 15 minutes goes to sleep and takes about a minute to wake. A long paper is
-slow to process there. To keep a service awake, change its `plan` in `render.yaml` to
-`0.5c-512mb` (paid).
+Both services are on Render's free plan: about 512 MB of memory and a tenth of a CPU, so a long
+paper is slow to process. A free service that has had no visitors for 15 minutes goes to sleep
+and takes about a minute to wake.
+
+`.github/workflows/keep-awake.yml` sends both services a request every five minutes from 12 noon
+to 11 pm India time, so they stay awake through those hours. Outside them they sleep as before.
+It cannot cover the whole day: the free plan allows 750 running hours a month across both
+services, and going over suspends both until the next month. GitHub sometimes starts a scheduled
+run several minutes late, so a short nap inside the window is possible.
+
+For a service that never sleeps, change its `plan` in `render.yaml` to `starter` (paid) and
+delete the keep-awake workflow once both are paid.
 
 To move the worker out of the API later, add a `worker` service that runs
 `python -m prepmitra_worker.main` with the same settings, and set `EMBEDDED_WORKER=false`.
