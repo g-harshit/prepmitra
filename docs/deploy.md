@@ -23,10 +23,15 @@ Entered once in the Render dashboard when the Blueprint is created. Neither is i
 
 ## Google sign-in
 
-Until `GOOGLE_CLIENT_ID` is set nobody can sign in: the developer sign-in is switched off on the
-live site. Create an OAuth client of type Web application in Google Cloud, add the website's
-address under Authorised JavaScript origins, and add the client ID as `GOOGLE_CLIENT_ID` in the
-API service's Environment tab. It is not a secret.
+The live site only allows Google sign-in; the developer sign-in is switched off there.
+
+- The OAuth client "PrepMitra website" is in the Google Cloud project `prepmitra-518916`. Its
+  Authorised JavaScript origin is the website's address. A new address (a custom domain) must be
+  added there too.
+- Its client ID is `GOOGLE_CLIENT_ID` in the API service's Environment tab. It is not a secret.
+- The Google app is in **Testing** status: only the accounts listed under Audience, Test users can
+  sign in. Opening it to everyone means publishing the app on the Audience page, and Google asks
+  for a home page and a privacy policy link on the Branding page first.
 
 ## Uploads in Cloudflare R2
 
