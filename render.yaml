@@ -34,13 +34,11 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
-      # Uploaded papers are kept on the service's own disk for now. Render clears
-      # that disk whenever the service restarts or sleeps: finished reports are in
-      # the database and survive, the PDFs do not. To keep them, set this to "s3"
-      # and add R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET
-      # in the service's Environment tab (docs/deploy.md).
+      # Uploaded papers go to Cloudflare R2. R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
+      # R2_SECRET_ACCESS_KEY and R2_BUCKET are set in the service's Environment tab.
+      # The API checks at start-up that it can write to the bucket and read back.
       - key: STORAGE_BACKEND
-        value: local
+        value: s3
       - key: AI_PROVIDER
         value: openai
       - key: OPENAI_MODEL

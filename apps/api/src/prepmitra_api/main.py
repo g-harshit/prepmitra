@@ -13,7 +13,7 @@ from prepmitra_ai import AIProvider, build_provider
 from prepmitra_core import db
 from prepmitra_core.pipeline.runner import run_pending
 from prepmitra_core.settings import Settings, get_settings
-from prepmitra_core.storage import LocalStorage, Storage, build_storage
+from prepmitra_core.storage import LocalStorage, Storage, build_storage, check_storage
 
 from .routers import auth, exams, learning, local_storage, mocks
 
@@ -115,4 +115,7 @@ def app() -> FastAPI:  # uvicorn --factory entry point
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
-    return create_app()
+    application = create_app()
+    # Fails the start, and so the deploy, when the storage settings are wrong.
+    log.info("Uploads are kept in %s.", check_storage(application.state.storage))
+    return application

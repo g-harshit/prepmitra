@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Website and API | Render | Two web services, created from `render.yaml` |
 | Database | Aiven | PostgreSQL |
-| Uploaded papers | The API service's own disk, for now | See "Moving uploads to Cloudflare R2" |
+| Uploaded papers | Cloudflare R2 | The `prepmitra-uploads` bucket |
 
 Render deploys again on every push to `main` once the GitHub account is connected to Render;
 until then each deploy is started by hand in the dashboard. A change to the website does not
@@ -28,18 +28,19 @@ live site. Create an OAuth client of type Web application in Google Cloud, add t
 address under Authorised JavaScript origins, and add the client ID as `GOOGLE_CLIENT_ID` in the
 API service's Environment tab. It is not a secret.
 
-## Moving uploads to Cloudflare R2
+## Uploads in Cloudflare R2
 
-On its own disk the API loses every uploaded PDF when the service restarts or sleeps. Reports
-already made are in the database and stay; a mock that is part-way through fails, and "Read the
-marks again" stops working on older mocks. To keep the files:
+The browser sends each PDF straight to R2, and the API reads it from there.
 
-1. In Cloudflare, create an R2 API token with Object Read and Write on `prepmitra-uploads` only.
-2. In the bucket's settings add a CORS policy that allows the website's address, the methods
-   `PUT` and `GET`, and the header `content-type`. The browser sends each PDF straight to R2.
-3. In the API service's Environment tab add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
-   `R2_SECRET_ACCESS_KEY` and `R2_BUCKET=prepmitra-uploads`, and change `STORAGE_BACKEND` in
-   `render.yaml` to `s3`.
+- The API service has `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET`
+  in its Environment tab. The token needs Object Read and Write on the bucket.
+- The bucket has a CORS policy that allows the website's address, the methods `GET` and `PUT`,
+  and the header `content-type`. A new website address (a custom domain) must be added there.
+- When the API starts it writes a small file to the bucket and reads it back. If that fails the
+  deploy fails, with the reason in the log, and the previous version keeps running.
+
+To run without R2, set `STORAGE_BACKEND` to `local` in `render.yaml`. Files are then kept on the
+service's own disk, which Render clears on every restart.
 
 ## How the services run
 

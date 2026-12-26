@@ -113,6 +113,7 @@ class S3Storage:
         from botocore.config import Config
 
         self._bucket = bucket
+        self.bucket = bucket
         self._expires = expires_seconds
         self._client = boto3.client(
             "s3",
@@ -170,6 +171,30 @@ class S3Storage:
             keys = [{"Key": item["Key"]} for item in page.get("Contents", [])]
             if keys:
                 self._client.delete_objects(Bucket=self._bucket, Delete={"Objects": keys})
+
+
+CHECK_KEY = "health/startup-check.txt"
+
+
+def check_storage(storage: Storage) -> str:
+    """Write a small file and read it back. Returns a description for the log.
+
+    Run when the hosted API starts, so wrong storage keys or a wrong bucket stop
+    the deploy there instead of failing a user's first upload.
+    """
+    if isinstance(storage, S3Storage):
+        marker = b"written by the API at start-up"
+        try:
+            storage.put_bytes(CHECK_KEY, marker, "text/plain")
+            found = storage.get_bytes(CHECK_KEY)
+        except Exception as exc:  # botocore raises several unrelated types
+            raise StorageError(
+                f"The storage bucket {storage.bucket!r} could not be used: {exc}"
+            ) from exc
+        if found != marker:
+            raise StorageError(f"The storage bucket {storage.bucket!r} returned different data.")
+        return f"bucket {storage.bucket!r}, write and read checked"
+    return "a folder on this machine's own disk"
 
 
 def build_storage(settings: Settings | None = None) -> Storage:

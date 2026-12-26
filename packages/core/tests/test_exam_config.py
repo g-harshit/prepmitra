@@ -89,3 +89,20 @@ def test_a_hosted_database_url_is_pointed_at_the_installed_driver():
     # Already explicit, or not PostgreSQL: left alone.
     assert url("postgresql+psycopg://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert url("sqlite:///x.db") == "sqlite:///x.db"
+
+
+def test_storage_check_reports_a_bucket_that_cannot_be_used(tmp_path):
+    from prepmitra_core.storage import LocalStorage, S3Storage, StorageError, check_storage
+
+    assert "own disk" in check_storage(LocalStorage(tmp_path, "secret"))
+
+    # Nothing listens on this port, so the check fails the way wrong settings would.
+    broken = S3Storage("some-bucket", "http://127.0.0.1:9", "key", "secret")
+    broken._client.meta.config.retries = {"max_attempts": 1}
+    broken._client.meta.config.connect_timeout = 1
+    try:
+        check_storage(broken)
+    except StorageError as exc:
+        assert "some-bucket" in str(exc)
+    else:
+        raise AssertionError("a bucket that cannot be reached must fail the check")
