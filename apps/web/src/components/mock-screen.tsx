@@ -14,7 +14,7 @@ import { api, errorMessage, formatDate } from "@/lib/api";
 const WORKING: Record<string, { title: string; text: string }> = {
   extracting: {
     title: "Reading the questions",
-    text: "This usually takes under a minute. Next, you check what was read.",
+    text: "A long paper can take a few minutes. Next, you check what was read.",
   },
   capturing_answers: {
     title: "Finding your answers",
@@ -118,11 +118,18 @@ export function MockScreen() {
         <div className="sheet flex flex-col gap-3 border-l-4 border-l-wrong p-6">
           <p className="display text-2xl">This mock could not be analyzed</p>
           <p>{mock.failure_reason}</p>
-          <div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              className="btn btn-primary"
+              onClick={() => api.startMock(mock.id).then(setMock, (e) => setError(errorMessage(e)))}
+            >
+              Try again
+            </button>
             <Link href="/mocks/new" className="btn">
               Upload it again
             </Link>
           </div>
+          <p className="hint">Trying again uses the file you already uploaded.</p>
         </div>
       )}
 
