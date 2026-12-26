@@ -62,8 +62,8 @@ Both services are on Render's free plan: about 512 MB of memory and a tenth of a
 paper is slow to process. A free service that has had no visitors for 15 minutes goes to sleep
 and takes about a minute to wake.
 
-`.github/workflows/keep-awake.yml` sends both services a request every five minutes from 12 noon
-to 11 pm India time, so they stay awake through those hours. Outside them they sleep as before.
+`.github/workflows/keep-awake.yml` sends both services a request every five minutes from 2 pm
+to 1 am India time, so they stay awake through those hours. Outside them they sleep as before.
 It cannot cover the whole day: the free plan allows 750 running hours a month across both
 services, and going over suspends both until the next month. GitHub sometimes starts a scheduled
 run several minutes late, so a short nap inside the window is possible.
