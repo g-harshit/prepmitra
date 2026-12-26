@@ -68,7 +68,8 @@ It cannot cover the whole day: the free plan allows 750 running hours a month ac
 services, and going over suspends both until the next month. GitHub sometimes starts a scheduled
 run several minutes late, so a short nap inside the window is possible.
 
-For a service that never sleeps, change its `plan` in `render.yaml` to `starter` (paid) and
+For a service that never sleeps, change its `plan` in `render.yaml` to a paid one (the comment at
+the top of that file names it) and
 delete the keep-awake workflow once both are paid.
 
 To move the worker out of the API later, add a `worker` service that runs
