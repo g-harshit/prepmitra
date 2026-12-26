@@ -1,5 +1,5 @@
-# Render Blueprint: the website and the API. The database is on Aiven and uploaded
-# papers are in Cloudflare R2, so neither is defined here. See docs/deploy.md.
+# Render Blueprint: the website and the API. The database is on Aiven, so it is
+# not defined here. See docs/deploy.md.
 #
 # Both services use the free plan, which sleeps after 15 minutes without visitors
 # and takes about a minute to wake. Change `plan` to `0.5c-512mb` to keep one awake.
@@ -32,20 +32,15 @@ services:
         sync: false
       - key: OPENAI_API_KEY
         sync: false
-      - key: R2_ACCOUNT_ID
-        sync: false
-      - key: R2_ACCESS_KEY_ID
-        sync: false
-      - key: R2_SECRET_ACCESS_KEY
-        sync: false
-      - key: GOOGLE_CLIENT_ID # not a secret, but different for every deployment
-        sync: false
       - key: SESSION_SECRET
         generateValue: true
-      - key: R2_BUCKET
-        value: prepmitra-uploads
+      # Uploaded papers are kept on the service's own disk for now. Render clears
+      # that disk whenever the service restarts or sleeps: finished reports are in
+      # the database and survive, the PDFs do not. To keep them, set this to "s3"
+      # and add R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET
+      # in the service's Environment tab (docs/deploy.md).
       - key: STORAGE_BACKEND
-        value: s3
+        value: local
       - key: AI_PROVIDER
         value: openai
       - key: OPENAI_MODEL
