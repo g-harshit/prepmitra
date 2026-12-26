@@ -291,6 +291,9 @@ def read_pdf(data: bytes, max_pages: int | None = None) -> PdfContent:
                     )
                 )
             raw_pages.append((index + 1, width, height, words, annots))
+            # pdfplumber keeps every object of every page it has read. On a paper
+            # with drawn-in pen marks that grew to over 500 MB for 60 pages.
+            page.close()
 
     raw_pages = _without_page_furniture(raw_pages)
     splits = {
@@ -323,6 +326,36 @@ def read_pdf(data: bytes, max_pages: int | None = None) -> PdfContent:
             content.lines.extend(_build_lines(number, 1, right))
         content.annotations.extend(annots)
     return content
+
+
+class PageRenderer:
+    """Renders pages of one PDF as images, keeping the file open between pages.
+
+    Use as a context manager. Each image is the caller's to drop: nothing is cached.
+    """
+
+    def __init__(self, data: bytes) -> None:
+        import pypdfium2 as pdfium
+
+        self._pdf = pdfium.PdfDocument(data)
+
+    def image(self, page_number: int, scale: float = 2.0):  # noqa: ANN201 (PIL image)
+        """One page (1-based) as an RGB image. Scale 2.0 is about 144 dpi."""
+        page = self._pdf[page_number - 1]
+        try:
+            bitmap = page.render(scale=scale)
+            try:
+                return bitmap.to_pil().convert("RGB")
+            finally:
+                bitmap.close()
+        finally:
+            page.close()
+
+    def __enter__(self) -> PageRenderer:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._pdf.close()
 
 
 def render_page_png(data: bytes, page_number: int, scale: float = 2.0) -> bytes:

@@ -59,12 +59,26 @@ def _file(mock: Mock, kind: str) -> MockFile | None:
     return next((f for f in mock.files if f.kind == kind), None)
 
 
+# The text of the file read most recently. Reading the answers and preparing the
+# key both parse the same paper, one after the other, and parsing a long paper
+# takes minutes on a small server. One entry is enough, and it is small: text
+# and positions only, not the file.
+_last_read: tuple[tuple[str, int, int], PdfContent] | None = None
+
+
 def _read(ctx: PipelineContext, file: MockFile, what: str) -> tuple[bytes, PdfContent]:
+    global _last_read
     data = ctx.storage.get_bytes(file.storage_key)
-    try:
-        content = read_pdf(data, max_pages=ctx.settings.max_pages + 1)
-    except PdfError as exc:
-        raise StageFailure(f"The {what} could not be read: {exc}") from exc
+    limit = ctx.settings.max_pages + 1
+    cache_key = (file.storage_key, len(data), limit)
+    if _last_read is not None and _last_read[0] == cache_key:
+        content = _last_read[1]
+    else:
+        try:
+            content = read_pdf(data, max_pages=limit)
+        except PdfError as exc:
+            raise StageFailure(f"The {what} could not be read: {exc}") from exc
+        _last_read = (cache_key, content)
     if content.page_count > ctx.settings.max_pages:
         raise StageFailure(
             f"The {what} has more than {ctx.settings.max_pages} pages, which is the limit."

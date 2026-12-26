@@ -14,12 +14,11 @@ Two habits are built in:
 
 from __future__ import annotations
 
-import io
 from dataclasses import dataclass
 
 from PIL import Image, ImageChops
 
-from ..pdf.reader import render_page_png
+from ..pdf.reader import PageRenderer
 from .ticks import DetectedMark
 
 SCALE = 2.0
@@ -71,31 +70,33 @@ def read_ink_marks(data: bytes, layouts: dict[int, dict]) -> InkResult:
     ``layouts`` maps question number to the layout stored with the question:
     ``{"options": {"a": [{"page", "x0", "x1", "top", "bottom"}, ...], ...}}``.
     """
-    pages: dict[int, Image.Image] = {}
     red_counts: dict[int, dict[str, int]] = {}
     other_counts: dict[int, dict[str, int]] = {}
 
+    # Group the option boxes by page, so only one page image is held at a time.
+    # Sixty rendered pages kept together would need several hundred MB.
+    by_page: dict[int, list[tuple[int, str, dict]]] = {}
     for number, layout in layouts.items():
         for key, boxes in (layout or {}).get("options", {}).items():
-            if not boxes:
-                continue
-            box = boxes[0]
-            page = box["page"]
-            if page not in pages:
-                pages[page] = Image.open(io.BytesIO(render_page_png(data, page, SCALE))).convert(
-                    "RGB"
+            if boxes:
+                by_page.setdefault(boxes[0]["page"], []).append((number, key, boxes[0]))
+
+    with PageRenderer(data) as renderer:
+        for page in sorted(by_page):
+            image = renderer.image(page, SCALE)
+            for number, key, box in by_page[page]:
+                region = image.crop(
+                    (
+                        int((box["x0"] - LEFT) * SCALE),
+                        int((box["top"] - ABOVE) * SCALE),
+                        int((box["x0"] + RIGHT) * SCALE),
+                        int((box["bottom"] + BELOW) * SCALE),
+                    )
                 )
-            region = pages[page].crop(
-                (
-                    int((box["x0"] - LEFT) * SCALE),
-                    int((box["top"] - ABOVE) * SCALE),
-                    int((box["x0"] + RIGHT) * SCALE),
-                    int((box["bottom"] + BELOW) * SCALE),
-                )
-            )
-            red, other = _ink_pixels(region)
-            red_counts.setdefault(number, {})[key] = red
-            other_counts.setdefault(number, {})[key] = other
+                red, other = _ink_pixels(region)
+                red_counts.setdefault(number, {})[key] = red
+                other_counts.setdefault(number, {})[key] = other
+            image.close()
 
     def marks_from(counts: dict[int, dict[str, int]]) -> dict[int, DetectedMark]:
         found = {}
