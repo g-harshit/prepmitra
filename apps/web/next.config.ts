@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
     // Next.js buffers at most 10 MB by default. The API enforces the real limit
     // (MAX_FILE_MB, 50 by default). With Cloudflare R2 uploads go straight to R2.
     proxyClientMaxBodySize: "60mb",
+    // A hosted API that has gone to sleep takes about a minute to answer its first
+    // request. The default wait of 30 seconds would show an error instead.
+    proxyTimeout: 120_000,
   },
   turbopack: {
     rules: {

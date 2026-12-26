@@ -25,14 +25,20 @@ Supported exams: UPSC CSE Prelims (GS Paper 1) and UPPCS Prelims (GS Paper 1).
 These parts are written and unit-tested against stand-ins, but have never run against the real
 service. Expect to fix things when you first switch them on.
 
-- **OpenAI calls.** Request shapes follow OpenAI's Responses API documentation, but no real call
-  has been made. Reading scanned pages, pen marks, the AI answer key, tagging, explanations and
-  practice questions all depend on it. Their accuracy is unmeasured.
-- **Cloudflare R2.** The storage code uses R2's S3-compatible API but has only been run with local
-  file storage. The bucket also needs a CORS rule before browser uploads work.
+- **OpenAI calls.** Tagging, explanations and practice questions have run for real on one
+  150-question mock. Reading scanned pages and writing an answer key with AI have not, and
+  accuracy is unmeasured throughout.
+- **Cloudflare R2.** The storage code has run end to end against an S3 stand-in, with the browser's
+  upload going straight to storage, but not against R2 itself. The bucket also needs a CORS rule
+  before browser uploads work.
 - **Google sign-in.** Needs an OAuth client ID. Only the local developer sign-in has been run.
 - **Real mock papers.** Parsing has been tested on generated sample PDFs only. Real papers have
   two-column layouts, tables and legacy Hindi fonts that will need tuning.
+
+## Hosting
+
+The live setup (Render, Aiven, Cloudflare R2) and the values it needs are in
+[docs/deploy.md](docs/deploy.md).
 
 ## Run it locally
 

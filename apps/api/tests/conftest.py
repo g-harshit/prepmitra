@@ -17,7 +17,7 @@ from prepmitra_core.storage import LocalStorage
 class Harness:
     """A running API plus a way to run the worker's queued jobs on demand."""
 
-    def __init__(self, tmp_path, ai_provider: str) -> None:
+    def __init__(self, tmp_path, ai_provider: str, embedded_worker: bool = False) -> None:
         # SQLite in memory by default. Set TEST_DATABASE_URL to a throwaway
         # PostgreSQL database to run the same tests there (its tables are dropped).
         self.settings = Settings(
@@ -28,6 +28,7 @@ class Harness:
             session_secret="test-secret",
             auth_dev_login=True,
             ai_provider=ai_provider,
+            embedded_worker=embedded_worker,
         )
         engine = db.configure(self.settings.database_url)
         Base.metadata.drop_all(engine)

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import logging
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prepmitra_ai import AIProvider, build_provider
 from prepmitra_core import db
+from prepmitra_core.pipeline.runner import run_pending
 from prepmitra_core.settings import Settings, get_settings
 from prepmitra_core.storage import LocalStorage, Storage, build_storage
 
@@ -28,8 +32,39 @@ def provider_from_settings(settings: Settings) -> tuple[AIProvider | None, str]:
         )
     except ValueError as exc:
         log.error("AI is off: %s", exc)
-        return None, f"AI is off: {exc}. Add it to .env and restart."
+        return None, f"AI is off: {exc}. Add it to .env or the host's settings, then restart."
     return provider, ""
+
+
+WORKER_POLL_SECONDS = 1.0
+
+
+def _work_until(stop: threading.Event, app: FastAPI) -> None:
+    """The worker's loop, for when it runs inside the API process (EMBEDDED_WORKER)."""
+    while not stop.is_set():
+        try:
+            ran = run_pending(app.state.storage, app.state.ai, app.state.settings, limit=1)
+        except Exception:  # a database blip must not end the loop for good
+            log.exception("The embedded worker hit an error and will carry on.")
+            ran = 0
+        if ran == 0:
+            stop.wait(WORKER_POLL_SECONDS)
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    stop = threading.Event()
+    worker: threading.Thread | None = None
+    if app.state.settings.embedded_worker:
+        worker = threading.Thread(
+            target=_work_until, args=(stop, app), name="embedded-worker", daemon=True
+        )
+        worker.start()
+        log.info("Embedded worker started.")
+    yield
+    stop.set()
+    if worker is not None:
+        worker.join(timeout=10)
 
 
 def create_app(
@@ -42,7 +77,7 @@ def create_app(
     if configure_db:
         db.configure(settings.database_url)
 
-    app = FastAPI(title="PrepMitra API", version="0.1.0")
+    app = FastAPI(title="PrepMitra API", version="0.1.0", lifespan=_lifespan)
     app.state.settings = settings
     app.state.storage = storage or build_storage(settings)
     app.state.ai, app.state.ai_note = (
@@ -75,4 +110,9 @@ def create_app(
 
 
 def app() -> FastAPI:  # uvicorn --factory entry point
+    # uvicorn sets up only its own loggers; without this the app's own messages
+    # below WARNING (worker start, each job) never reach the host's log.
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
     return create_app()

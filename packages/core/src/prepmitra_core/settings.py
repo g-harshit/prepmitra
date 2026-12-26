@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,7 +25,12 @@ class Settings(BaseSettings):
     )
 
     # Database. PostgreSQL in normal use; SQLite works for a quick local run.
+    # A hosted database's own connection string ("postgres://...") can be pasted as it is.
     database_url: str = "postgresql+psycopg://prepmitra:prepmitra@localhost:5432/prepmitra"
+
+    # Run the background worker inside the API process. For hosts where a separate
+    # worker costs extra; leave off when `prepmitra_worker` runs as its own service.
+    embedded_worker: bool = False
 
     # File storage: "s3" for Cloudflare R2 (or any S3-compatible store), "local" for a folder.
     storage_backend: Literal["local", "s3"] = "local"
@@ -63,6 +69,16 @@ class Settings(BaseSettings):
     web_origin: str = "http://localhost:3000"
 
     exam_config_dir: str = ""
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_the_installed_driver(cls, url: str) -> str:
+        """Hosts hand out ``postgres://`` or ``postgresql://`` URLs. Point them at psycopg 3."""
+        url = url.strip()
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url[len(prefix) :]
+        return url
 
     @property
     def exam_config_path(self) -> Path:

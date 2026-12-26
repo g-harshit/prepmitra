@@ -587,3 +587,19 @@ def test_analysis_can_be_run_later_on_a_mock_scored_without_ai(harness_no_ai):
     harness.work()
     assert status(client, mock_id)["status"] == "report_ready"
     assert "tag_questions" not in harness.ai.calls[calls:]
+
+
+def test_the_worker_can_run_inside_the_api(tmp_path):
+    """With EMBEDDED_WORKER on, queued jobs are run by the API process itself."""
+    import time
+
+    from conftest import Harness
+
+    harness = Harness(tmp_path, ai_provider="fake", embedded_worker=True)
+    with harness.client() as client:  # entering the context starts the app, and the worker
+        mock_id = create_and_start(client, {"paper": build_paper()}, title="No separate worker")
+        deadline = time.time() + 30
+        while status(client, mock_id)["status"] != "questions_ready":
+            assert time.time() < deadline, status(client, mock_id)
+            time.sleep(0.2)
+    assert harness.work() == 0  # nothing was left for a separate worker

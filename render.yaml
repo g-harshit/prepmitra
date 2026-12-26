@@ -1,0 +1,83 @@
+# Render Blueprint: the website and the API. The database is on Aiven and uploaded
+# papers are in Cloudflare R2, so neither is defined here. See docs/deploy.md.
+#
+# Both services use the free plan, which sleeps after 15 minutes without visitors
+# and takes about a minute to wake. Change `plan` to `0.5c-512mb` to keep one awake.
+
+services:
+  - type: web
+    name: prepmitra-api
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: uv sync --frozen --no-dev
+    startCommand: bash infra/render/start-api.sh
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - apps/api/**
+        - apps/worker/**
+        - packages/core/**
+        - packages/ai/**
+        - packages/exam-configs/**
+        - infra/render/**
+        - alembic.ini
+        - pyproject.toml
+        - uv.lock
+        - .python-version
+    envVars:
+      # Entered by hand when the Blueprint is created. Never stored in this file.
+      - key: DATABASE_URL # the Service URI from Aiven
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID # not a secret, but different for every deployment
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: R2_BUCKET
+        value: prepmitra-uploads
+      - key: STORAGE_BACKEND
+        value: s3
+      - key: AI_PROVIDER
+        value: openai
+      - key: OPENAI_MODEL
+        value: gpt-6.1-terra
+      # No free background workers on Render, so the worker runs inside the API.
+      - key: EMBEDDED_WORKER
+        value: "true"
+      - key: AUTH_DEV_LOGIN
+        value: "false"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: WEB_ORIGIN
+        value: https://prepmitra.onrender.com
+
+  - type: web
+    name: prepmitra
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @prepmitra/web build
+    # Started with node directly: the pnpm wrapper would hold 100 MB of the 512 MB.
+    startCommand: cd apps/web && node node_modules/next/dist/bin/next start
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - apps/web/**
+        - packages/api-client/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .node-version
+    envVars:
+      # The website passes /v1 requests on to the API. Read when the site is built.
+      - key: API_URL
+        value: https://prepmitra-api.onrender.com

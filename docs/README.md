@@ -3,6 +3,8 @@
 - [PRD: Mock test analyzer](https://claude.ai/artifact/SX8DJhYeixW5Ao4YmrZnmQ)
 - [TRD: Mock test analyzer](https://claude.ai/artifact/A3DCB515P9Q2MEMF1KiU6v)
 
+- [Hosting on Render, Aiven and Cloudflare R2](deploy.md)
+
 ## Where the code differs from the TRD
 
 - **Unreadable papers.** The TRD fails a mock when under half the expected questions are found.
@@ -18,3 +20,5 @@
 - **Answer key in the paper.** When no key is uploaded and the paper ends with its own answers, those
   are used before AI is asked.
 - **Request rate limits** are not built yet. One mock per user is processed at a time.
+- **Hosting.** The website and API run on Render, the database on Aiven. On Render the worker
+  runs inside the API process; as its own process it works exactly as the TRD describes.

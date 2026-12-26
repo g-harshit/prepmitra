@@ -71,3 +71,21 @@ def test_marks_must_be_given_exactly_once():
         ExamConfig.model_validate(base)
     with pytest.raises(ValueError, match="exactly one"):
         ExamConfig.model_validate({**base, "marks_per_question": 1, "total_marks": 10})
+
+
+def test_a_hosted_database_url_is_pointed_at_the_installed_driver():
+    """Hosts hand out postgres:// URLs; SQLAlchemy needs to be told which driver to use."""
+    from prepmitra_core.settings import Settings
+
+    def url(value: str) -> str:
+        return Settings(_env_file=None, database_url=value).database_url
+
+    aiven = "postgres://avnadmin:pw@pg-1.aivencloud.com:12345/defaultdb?sslmode=require"
+    assert url(aiven) == (
+        "postgresql+psycopg://avnadmin:pw@pg-1.aivencloud.com:12345/defaultdb?sslmode=require"
+    )
+    assert url("postgresql://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
+    assert url("  postgres://u:p@h/db\n") == "postgresql+psycopg://u:p@h/db"
+    # Already explicit, or not PostgreSQL: left alone.
+    assert url("postgresql+psycopg://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
+    assert url("sqlite:///x.db") == "sqlite:///x.db"
