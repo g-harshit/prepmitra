@@ -603,3 +603,36 @@ def test_the_worker_can_run_inside_the_api(tmp_path):
             assert time.time() < deadline, status(client, mock_id)
             time.sleep(0.2)
     assert harness.work() == 0  # nothing was left for a separate worker
+
+
+def test_a_job_interrupted_by_a_restart_is_picked_up_again(harness):
+    """A worker that dies mid-job leaves the job marked running. The next start requeues it."""
+    from prepmitra_core import db, jobs
+    from prepmitra_core.models import Job
+    from prepmitra_core.pipeline.runner import INTERRUPTED, recover_interrupted
+    from sqlalchemy import select
+
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": build_paper()}, title="Interrupted")
+
+    # The worker claims the job, then the server is restarted before it finishes.
+    with db.session_scope() as session:
+        assert jobs.claim_next(session) is not None
+    assert harness.work() == 0  # nothing is due: the only job is stuck as "running"
+    assert status(client, mock_id)["status"] == "extracting"
+
+    assert recover_interrupted() == 1
+    harness.work()
+    assert status(client, mock_id)["status"] == "questions_ready"
+
+    # A job that has been interrupted on every attempt stops, and the user is told.
+    second = create_and_start(client, {"paper": build_paper()}, title="Keeps dying")
+    with db.session_scope() as session:
+        job = jobs.claim_next(session)
+        job.attempts = job.max_attempts
+    assert recover_interrupted() == 1
+    failed = status(client, second)
+    assert failed["status"] == "failed" and failed["failure_reason"] == INTERRUPTED
+    with db.session_scope() as session:
+        kinds = session.scalars(select(Job.status).where(Job.status == jobs.RUNNING)).all()
+    assert kinds == []

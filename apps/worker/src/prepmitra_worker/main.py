@@ -12,7 +12,7 @@ import time
 
 from prepmitra_ai import build_provider
 from prepmitra_core import db
-from prepmitra_core.pipeline.runner import run_pending
+from prepmitra_core.pipeline.runner import recover_interrupted, run_pending
 from prepmitra_core.settings import get_settings
 from prepmitra_core.storage import build_storage
 
@@ -39,6 +39,9 @@ def main() -> None:
         log.error("AI is off: %s", exc)
         ai = None
     log.info("Worker started. storage=%s ai=%s", settings.storage_backend, settings.ai_provider)
+    recovered = recover_interrupted()
+    if recovered:
+        log.warning("%d interrupted job(s) found from an earlier run.", recovered)
 
     running = True
 

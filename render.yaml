@@ -43,9 +43,12 @@ services:
         value: openai
       - key: OPENAI_MODEL
         value: gpt-6.1-terra
-      # No free background workers on Render, so the worker runs inside the API.
-      - key: EMBEDDED_WORKER
+      # No free background workers on Render, so the start script runs the worker
+      # beside the API in the same service, as a separate process.
+      - key: WORKER_IN_API_SERVICE
         value: "true"
+      - key: EMBEDDED_WORKER
+        value: "false"
       - key: AUTH_DEV_LOGIN
         value: "false"
       - key: COOKIE_SECURE

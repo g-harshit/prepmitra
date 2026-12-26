@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prepmitra_ai import AIProvider, build_provider
 from prepmitra_core import db
-from prepmitra_core.pipeline.runner import run_pending
+from prepmitra_core.pipeline.runner import recover_interrupted, run_pending
 from prepmitra_core.settings import Settings, get_settings
 from prepmitra_core.storage import LocalStorage, Storage, build_storage, check_storage
 
@@ -41,6 +41,10 @@ WORKER_POLL_SECONDS = 1.0
 
 def _work_until(stop: threading.Event, app: FastAPI) -> None:
     """The worker's loop, for when it runs inside the API process (EMBEDDED_WORKER)."""
+    try:
+        recover_interrupted()
+    except Exception:
+        log.exception("Could not check for interrupted jobs.")
     while not stop.is_set():
         try:
             ran = run_pending(app.state.storage, app.state.ai, app.state.settings, limit=1)

@@ -50,8 +50,10 @@ service's own disk, which Render clears on every restart.
 ## How the services run
 
 - **API** (`prepmitra-api`): `infra/render/start-api.sh` applies database migrations, copies the
-  exam settings into the database, then starts the API. The background worker runs inside the
-  API process (`EMBEDDED_WORKER=true`) because Render has no free background workers.
+  exam settings into the database, then starts the API. Because Render has no free background
+  workers, the same script also starts the worker as a second process in this service
+  (`WORKER_IN_API_SERVICE=true`). When the worker starts it puts back in the queue any job that an
+  earlier run left unfinished, so a restart in the middle of a paper does not leave it stuck.
 - **Website** (`prepmitra`): passes every `/v1` request on to the API, so the browser only ever
   talks to the website's own address. `API_URL` is read when the site is built; after changing
   it, deploy the website again.
@@ -72,5 +74,5 @@ For a service that never sleeps, change its `plan` in `render.yaml` to a paid on
 the top of that file names it) and
 delete the keep-awake workflow once both are paid.
 
-To move the worker out of the API later, add a `worker` service that runs
-`python -m prepmitra_worker.main` with the same settings, and set `EMBEDDED_WORKER=false`.
+To move the worker to its own service later, add a `worker` service that runs
+`python -m prepmitra_worker.main` with the same settings, and set `WORKER_IN_API_SERVICE=false`.

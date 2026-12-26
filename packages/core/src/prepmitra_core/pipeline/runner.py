@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from prepmitra_ai import AIProvider
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import jobs
@@ -80,6 +82,42 @@ def _fail(session: Session, job: Job, error: str, retry: bool) -> None:
         session.commit()
 
 
+INTERRUPTED = "The server stopped while it was working on this mock, more than once. Try again."
+
+
+def recover_interrupted() -> int:
+    """Deal with jobs that a worker left marked as running when it died.
+
+    Called once when a worker starts. With a single worker, any job still marked
+    running at that moment belongs to a process that no longer exists, and without
+    this its mock would wait for ever. The job goes back in the queue, unless it
+    has already used its attempts: a job that keeps taking the server down with
+    it is stopped, and its mock is marked failed so the user can see it.
+    """
+    session = new_session()
+    try:
+        orphans = session.scalars(select(Job).where(Job.status == jobs.RUNNING)).all()
+        for job in orphans:
+            if job.attempts < job.max_attempts:
+                job.status = jobs.QUEUED
+                job.run_after = jobs.utcnow()
+                log.warning("Job %s (%s) was interrupted; queued again.", job.id, job.kind)
+                continue
+            job.status = jobs.FAILED
+            job.last_error = INTERRUPTED
+            log.error(
+                "Job %s (%s) was interrupted %d times; giving up.", job.id, job.kind, job.attempts
+            )
+            mock = session.get(Mock, job.mock_id)
+            if mock is not None and job.kind in BLOCKING:
+                mock.status = "failed"
+                mock.failure_reason = INTERRUPTED
+        session.commit()
+        return len(orphans)
+    finally:
+        session.close()
+
+
 def run_pending(
     storage: Storage, ai: AIProvider | None, settings: Settings, limit: int = 100
 ) -> int:
@@ -91,7 +129,18 @@ def run_pending(
             job = jobs.claim_next(session)
             if job is None:
                 return count
+            started = time.monotonic()
+            log.info(
+                "Job %s for mock %s started (attempt %d).", job.kind, job.mock_id, job.attempts
+            )
             run_job(session, job, storage, ai, settings)
+            log.info(
+                "Job %s for mock %s ended as %s after %.1f s.",
+                job.kind,
+                job.mock_id,
+                job.status,
+                time.monotonic() - started,
+            )
             count += 1
         finally:
             session.close()

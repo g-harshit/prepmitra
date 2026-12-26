@@ -30,7 +30,9 @@ def make_engine(url: str) -> Engine:
             cursor.close()
 
         return engine
-    return create_engine(url, pool_pre_ping=True)
+    # A small pool: the API and the worker each hold one, and a free hosted
+    # database allows only a couple of dozen connections in all.
+    return create_engine(url, pool_pre_ping=True, pool_size=3, max_overflow=4, pool_recycle=300)
 
 
 def configure(url: str | None = None) -> Engine:
