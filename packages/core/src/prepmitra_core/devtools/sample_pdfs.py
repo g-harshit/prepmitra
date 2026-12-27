@@ -312,6 +312,52 @@ def build_two_column_paper(pages: int = 3, per_column: int = 5) -> bytes:
     return buffer.getvalue()
 
 
+def build_paper_with_drawn_second_language(pages: int = 3, per_page: int = 4) -> bytes:
+    """A bilingual paper whose second language is stored as drawings, not text.
+
+    English is in the left half. Of the right half only what is real text can be
+    read: the question numbers, the option letters and the odd English term.
+    """
+    buffer, pdf = _canvas()
+    pdf.setFont(FONT, 9)
+    left, right = 58.0, 312.0
+    number = 0
+    for page in range(1, pages + 1):
+        y = 770.0
+        for _ in range(per_page):
+            number += 1
+            # The number hangs a little above the line, as in the real paper.
+            pdf.drawString(left, y + 5, f"{number}.")
+            pdf.drawString(left + 20, y, "Consider the following statements-")
+            pdf.drawString(right, y, f"{number}.")
+            y -= 13
+            pdf.drawString(left + 20, y, f"1. First statement about sample topic {number}.")
+            y -= 13
+            pdf.drawString(left + 20, y, f"2. Second statement about sample topic {number}.")
+            if number % 3 == 0:
+                pdf.drawString(right + 60, y, "UNFCCC")
+            y -= 13
+            pdf.drawString(left + 20, y, "Which of the above statements is/are")
+            y -= 13
+            pdf.drawString(left + 20, y, "correct?")
+            y -= 15
+            pdf.drawString(left + 20, y, "(a) 1 Only")
+            pdf.drawString(left + 120, y, "(b) 2 Only")
+            pdf.drawString(right + 20, y, "(a)")
+            pdf.drawString(right + 120, y, "(b)")
+            y -= 13
+            pdf.drawString(left + 20, y, "(c) Both 1 and 2")
+            pdf.drawString(left + 120, y, "(d) Neither 1 nor 2")
+            pdf.drawString(right + 20, y, "(c)")
+            pdf.drawString(right + 120, y, "(d)")
+            y -= 30
+        pdf.drawCentredString(PAGE_WIDTH / 2, 30, str(page))
+        pdf.showPage()
+        pdf.setFont(FONT, 9)
+    pdf.save()
+    return buffer.getvalue()
+
+
 def build_answer_key(questions: list[SampleQuestion] | None = None) -> bytes:
     questions = questions or SAMPLE_QUESTIONS
     buffer, pdf = _canvas()

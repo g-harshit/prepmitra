@@ -3,6 +3,7 @@ from prepmitra_core.devtools.sample_pdfs import (
     SAMPLE_QUESTIONS,
     build_answer_key,
     build_paper,
+    build_paper_with_drawn_second_language,
     build_response_sheet,
     build_two_column_paper,
 )
@@ -403,3 +404,33 @@ def test_a_paper_without_pen_marks_has_none():
     questions = parse_questions(read_pdf(data).lines)
     result = read_ink_marks(data, {q.number: q.layout() for q in questions})
     assert result.marks == {} and result.red_ignored is False
+
+
+def test_a_second_language_stored_as_drawings_is_left_out():
+    """Only the bones of the second column can be read: numbers and option letters.
+
+    Without care they land on the ends of the English lines, as in
+    "Consider the following statements- 7." and "2 Only (a) (b)".
+    """
+    content = read_pdf(build_paper_with_drawn_second_language(pages=3, per_page=4))
+    assert content.unread_column is True
+    questions = parse_questions(content.lines)
+    assert [q.number for q in questions] == list(range(1, 13))
+    for question in questions:
+        assert list(question.versions) == ["en"]
+        version = question.versions["en"]
+        text = " ".join(version.text_lines)
+        assert "Consider the following statements-" in text
+        assert not text.rstrip().endswith(f"{question.number}.")
+        assert "UNFCCC" not in text
+        assert {key: version.option_text(key) for key in "abcd"} == {
+            "a": "1 Only",
+            "b": "2 Only",
+            "c": "Both 1 and 2",
+            "d": "Neither 1 nor 2",
+        }
+
+
+def test_ordinary_papers_are_not_taken_for_one_with_a_drawn_language():
+    assert read_pdf(build_paper()).unread_column is False
+    assert read_pdf(build_two_column_paper(pages=3, per_column=5)).unread_column is False

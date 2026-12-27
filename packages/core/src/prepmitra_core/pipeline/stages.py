@@ -105,6 +105,12 @@ def run_extract(ctx: PipelineContext, mock: Mock) -> None:
             "The Hindi text in this PDF could not be read cleanly, so the English version of "
             "each question is used.",
         )
+    if content.unread_column:
+        add_note(
+            mock,
+            "One language in this PDF is stored as drawings, not text, so it could not be read. "
+            "The other version of each question is used.",
+        )
     parsed = {q.number: q for q in questions}
     vision: dict[int, dict] = {}
 

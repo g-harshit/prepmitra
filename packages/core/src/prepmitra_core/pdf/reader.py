@@ -96,6 +96,8 @@ class PdfContent:
     pages: list[PageInfo] = field(default_factory=list)
     lines: list[Line] = field(default_factory=list)
     annotations: list[Annotation] = field(default_factory=list)
+    # A second-language column was present but stored as drawings, and left out.
+    unread_column: bool = False
 
     @property
     def page_count(self) -> int:
@@ -132,6 +134,15 @@ def count_pages(data: bytes) -> int:
         raise PdfError(f"The PDF could not be opened: {exc}") from exc
 
 
+# Each column of a two-column page holds at least this share of the page's words.
+COLUMN_SHARE = 0.2
+# Some bilingual papers store one language as drawings, not text. All that can be
+# read of that column is its question numbers, option letters and the odd English
+# term: a thin "skeleton" beside the real text. It is recognised by holding at
+# least this share of the words, and under SKELETON_LETTERS of the other side's letters.
+SKELETON_SHARE = 0.03
+SKELETON_LETTERS = 0.25
+
 # Headers and footers often run across both columns, so they are left out
 # when looking for the gap between columns.
 HEADER_ZONE, FOOTER_ZONE = 0.06, 0.10
@@ -146,7 +157,9 @@ def _crossing(words: list[dict], x: float) -> int:
     return sum(1 for w in words if w["x0"] < x < w["x1"])
 
 
-def _find_column_split(words: list[dict], width: float, height: float) -> float | None:
+def _find_column_split(
+    words: list[dict], width: float, height: float, min_share: float = COLUMN_SHARE
+) -> float | None:
     """Return the x position of the gap if the page has two text columns.
 
     The gap can be only a few points wide, so this looks for the position near
@@ -183,9 +196,56 @@ def _find_column_split(words: list[dict], width: float, height: float) -> float 
     split = (best[1] + best[2]) / 2
     left = sum(1 for w in body if (w["x0"] + w["x1"]) / 2 <= split)
     right = len(body) - left
-    if min(left, right) < 0.2 * len(body):
+    if min(left, right) < min_share * len(body):
         return None
     return split
+
+
+@dataclass(frozen=True)
+class _Skeleton:
+    splits: dict[int, float]  # page number -> x of the gap
+    usual: float
+    right_side: bool  # the unreadable column is the right one
+
+
+def _skeleton_column(raw_pages: list[RawPage], text_pages: int) -> _Skeleton | None:
+    """Find a column that holds only the bones of a language stored as drawings.
+
+    Looked for only when the paper is not an ordinary two-column one. The gap must
+    be in about the same place on most pages, and one side must hold far fewer
+    letters than the other over the whole paper.
+    """
+    if not text_pages:
+        return None
+    splits = {}
+    for number, width, height, words, _ in raw_pages:
+        gap = _find_column_split(words, width, height, min_share=SKELETON_SHARE)
+        if gap is not None:
+            splits[number] = gap
+    if len(splits) < 0.6 * text_pages:
+        return None
+    ordered = sorted(splits.values())
+    usual = ordered[len(ordered) // 2]
+    page_width = max(width for _, width, _, _, _ in raw_pages)
+    splits = {n: gap for n, gap in splits.items() if abs(gap - usual) <= 0.05 * page_width}
+    if len(splits) < 0.6 * text_pages:
+        return None
+    left = right = 0
+    for number, _, height, words, _ in raw_pages:
+        gap = splits.get(number)
+        if gap is None:
+            continue
+        for word in _body_words(words, height):
+            letters = sum(1 for char in word["text"] if char.isalpha())
+            if (word["x0"] + word["x1"]) / 2 > gap:
+                right += letters
+            else:
+                left += letters
+    if right < SKELETON_LETTERS * left:
+        return _Skeleton(splits, usual, right_side=True)
+    if left < SKELETON_LETTERS * right:
+        return _Skeleton(splits, usual, right_side=False)
+    return None
 
 
 def _fits_split(words: list[dict], height: float, split: float) -> bool:
@@ -529,7 +589,18 @@ def read_pdf(data: bytes, max_pages: int | None = None, engine: str = "pdfium") 
     # When most pages are two-column, a page where the gap was missed uses the usual one.
     usual = found[len(found) // 2] if text_pages and len(found) >= 0.6 * text_pages else None
 
+    skeleton = None if usual is not None else _skeleton_column(raw_pages, text_pages)
+    if skeleton is not None:
+        content.unread_column = True
+
     for number, width, height, words, annots in raw_pages:
+        if skeleton is not None:
+            gap = skeleton.splits.get(number)
+            if gap is None and _fits_split(words, height, skeleton.usual):
+                gap = skeleton.usual
+            if gap is not None:
+                # Only the readable side is kept, as one column.
+                words = [w for w in words if ((w["x0"] + w["x1"]) / 2 > gap) != skeleton.right_side]
         content.pages.append(
             PageInfo(
                 number=number,
