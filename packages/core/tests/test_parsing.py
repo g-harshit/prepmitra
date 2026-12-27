@@ -434,3 +434,72 @@ def test_a_second_language_stored_as_drawings_is_left_out():
 def test_ordinary_papers_are_not_taken_for_one_with_a_drawn_language():
     assert read_pdf(build_paper()).unread_column is False
     assert read_pdf(build_two_column_paper(pages=3, per_column=5)).unread_column is False
+
+
+def _questions_from(draw) -> list:
+    """Parse a one-page PDF drawn by ``draw(pdf)`` (a reportlab canvas, 9 pt Helvetica)."""
+    import io
+
+    from reportlab.pdfgen import canvas
+
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(595, 842))
+    pdf.setFont("Helvetica", 9)
+    # Enough ordinary questions that the page is not taken for a cover.
+    y = 800
+    for number in range(1, 4):
+        pdf.drawString(60, y, f"{number}. Which of these is right for sample question {number}?")
+        for row, option in enumerate(["(a) Alpha", "(b) Beta", "(c) Gamma", "(d) Delta"]):
+            pdf.drawString(80, y - 13 * (row + 1), option)
+        y -= 80
+    draw(pdf, y)
+    pdf.save()
+    return parse_questions(read_pdf(buffer.getvalue()).lines)
+
+
+def test_an_option_letter_without_its_closing_bracket_is_still_an_option():
+    def draw(pdf, y):
+        pdf.drawString(60, y, "4. Which one of the following statements is correct?")
+        pdf.drawString(80, y - 13, "(a) Trade winds blow from high pressure belts towards")
+        pdf.drawString(98, y - 26, "the Mediterranean Sea.")
+        pdf.drawString(80, y - 39, "(b Roaring Forties winds are related only to the Indian Ocean.")
+        pdf.drawString(80, y - 52, "(c) The rotation of the Earth deflects winds (b or otherwise).")
+        pdf.drawString(80, y - 65, "(d) All the statements are correct.")
+
+    version = _questions_from(draw)[3].versions["en"]
+    assert version.complete
+    assert version.option_text("a").endswith("the Mediterranean Sea.")
+    assert version.option_text("b").startswith("Roaring Forties winds")
+    # "(b" inside a sentence, away from where the option letters stand, is text.
+    assert version.option_text("c").endswith("(b or otherwise).")
+    assert version.option_boxes["b"][0].x0 == version.option_boxes["a"][0].x0
+
+
+def test_the_last_option_printed_with_a_letter_already_used_is_still_read():
+    def draw(pdf, y):
+        pdf.drawString(60, y, "4. Choose the correct statement(s) :")
+        pdf.drawString(80, y - 13, "(a) 1 Only")
+        pdf.drawString(200, y - 13, "(b) 2 Only")
+        pdf.drawString(80, y - 26, "(c) 1 and 2 Both")
+        pdf.drawString(200, y - 26, "(a) Neither 1 nor 2")  # misprint for (d)
+
+    version = _questions_from(draw)[3].versions["en"]
+    assert {key: version.option_text(key) for key in "abcd"} == {
+        "a": "1 Only",
+        "b": "2 Only",
+        "c": "1 and 2 Both",
+        "d": "Neither 1 nor 2",
+    }
+
+
+def test_option_letters_named_inside_an_option_stay_part_of_its_text():
+    def draw(pdf, y):
+        pdf.drawString(60, y, "4. Which of the statements is true?")
+        pdf.drawString(80, y - 13, "(a) The first statement")
+        pdf.drawString(80, y - 26, "(b) The second statement")
+        pdf.drawString(80, y - 39, "(c) Both (a) and (b)")
+        pdf.drawString(80, y - 52, "(d) Neither (a) nor (b)")
+
+    version = _questions_from(draw)[3].versions["en"]
+    assert version.option_text("c") == "Both (a) and (b)"
+    assert version.option_text("d") == "Neither (a) nor (b)"

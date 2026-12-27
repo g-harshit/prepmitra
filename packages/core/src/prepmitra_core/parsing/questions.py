@@ -161,30 +161,64 @@ def marker_style(lines: list[Line]) -> str:
     return "upper" if upper > lower else "lower"
 
 
-def _option_markers(words: tuple[Word, ...], seen: set[str], style: str):
+# "(b" with its closing bracket missing: a misprint seen in real papers.
+OPEN_OPTION_WORD = re.compile(r"^\(([b-dB-D])$")
+# Two option letters count as set in the same column when their left edges are this close.
+MARKER_ALIGNMENT = 4.0
+
+
+def _option_markers(
+    words: tuple[Word, ...],
+    seen: set[str],
+    style: str,
+    marker_x: dict[str, float] | None = None,
+):
     """Find the option markers on a line as (option key, word index, text after the marker).
 
     Options begin with (a) as the first word of a line. After that the other
     markers are accepted in any order, because some papers lay options out as
     "(a) ... (c) ..." over "(b) ... (d) ...". A marker for an option already
     read is ordinary text, such as the "(a)" in "Both (a) and (b)".
+
+    ``marker_x`` gives the left edge of each marker already read for this
+    question. It lets two kinds of misprint be recognised by where they sit:
+    a marker without its closing bracket, and a marker carrying the wrong
+    letter in the place of the one option still missing.
     """
     markers: list[tuple[str, int, str]] = []
     seen = set(seen)
+    columns = list((marker_x or {}).values())
+
+    def in_marker_column(word: Word) -> bool:
+        return any(abs(word.x0 - x) <= MARKER_ALIGNMENT for x in columns)
+
     for index, word in enumerate(words):
         match = OPTION_WORD.match(word.text)
-        if not match:
-            continue
-        letter = match.group(1) or match.group(2) or match.group(3)
+        remainder = match.group(4) if match else ""
+        if match:
+            letter = match.group(1) or match.group(2) or match.group(3)
+        else:
+            unclosed = OPEN_OPTION_WORD.match(word.text)
+            if not unclosed or "a" not in seen:
+                continue
+            if index != 0 and not in_marker_column(word):
+                continue  # "(b" in running text, as in "(b or c)"
+            letter = unclosed.group(1)
         if letter.islower() != (style == "lower"):
             continue
         key = letter.lower()
         if key in seen:
-            continue
+            missing = [k for k in OPTION_KEYS if k not in seen]
+            # The one option still to come, printed with a letter already used
+            # and standing where an option letter stands.
+            if not (match and len(missing) == 1 and in_marker_column(word)):
+                continue
+            key = missing[0]
         if "a" not in seen and (key != "a" or index != 0):
             continue
-        markers.append((key, index, match.group(4)))
+        markers.append((key, index, remainder))
         seen.add(key)
+        columns.append(word.x0)
     return markers
 
 
@@ -294,7 +328,12 @@ def _parse_stream(lines: list[Line], style: str, forced: str | None) -> list[Par
         if current is None:
             continue  # cover page, instructions
 
-        markers = _option_markers(line.words, set(current.options), style)
+        markers = _option_markers(
+            line.words,
+            set(current.options),
+            style,
+            {key: boxes[0].x0 for key, boxes in current.option_boxes.items() if boxes},
+        )
         if markers:
             first_index = markers[0][1]
             leading = " ".join(w.text for w in line.words[:first_index]).strip()
