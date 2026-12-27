@@ -49,6 +49,13 @@ services:
         value: "true"
       - key: EMBEDDED_WORKER
         value: "false"
+      # While the API is awake it requests itself and the website every four
+      # minutes from 2 pm to 1 am India time, so neither goes to sleep mid-session.
+      # The first visit after a quiet spell still has to wake them (about a minute).
+      - key: KEEP_AWAKE_URLS
+        value: https://prepmitra-api.onrender.com/health,https://prepmitra.onrender.com/
+      - key: KEEP_AWAKE_HOURS
+        value: "14:00-01:00"
       - key: AUTH_DEV_LOGIN
         value: "false"
       - key: COOKIE_SECURE

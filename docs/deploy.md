@@ -64,11 +64,19 @@ Both services are on Render's free plan: about 512 MB of memory and a tenth of a
 paper is slow to process. A free service that has had no visitors for 15 minutes goes to sleep
 and takes about a minute to wake.
 
-`.github/workflows/keep-awake.yml` sends both services a request every five minutes from 2 pm
-to 1 am India time, so they stay awake through those hours. Outside them they sleep as before.
-It cannot cover the whole day: the free plan allows 750 running hours a month across both
-services, and going over suspends both until the next month. GitHub sometimes starts a scheduled
-run several minutes late, so a short nap inside the window is possible.
+Two things keep them awake from 2 pm to 1 am India time:
+
+- While the API is awake it requests itself and the website every four minutes
+  (`KEEP_AWAKE_URLS` and `KEEP_AWAKE_HOURS` in `render.yaml`). This is the one that matters: once
+  the first visitor of the afternoon has woken the site, it stays awake until 1 am.
+- `.github/workflows/keep-awake.yml` asks GitHub to request both every five minutes in the same
+  hours. GitHub runs it only now and then, so treat it as an occasional early wake-up.
+
+The first visit after a quiet spell still waits about a minute for each service to wake. While
+that happens the website repeats a request that the host answered with 502 or 503, so the visitor
+sees a slow page and not an error. The window cannot cover the whole day: the free plan allows
+750 running hours a month across both services, and going over suspends both until the next
+month.
 
 For a service that never sleeps, change its `plan` in `render.yaml` to a paid one (the comment at
 the top of that file names it) and

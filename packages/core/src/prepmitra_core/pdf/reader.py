@@ -1,16 +1,15 @@
 """Read text, layout, annotations and page images out of a PDF.
 
-Text and annotations come from pdfplumber. Page images come from pypdfium2.
-Both libraries have permissive licences.
+Text, annotations and page images come from pypdfium2 (pdfium, C code). pdfplumber
+is the fallback for a file pdfium cannot open. Both have permissive licences.
 """
 
 from __future__ import annotations
 
 import io
+import math
 import re
 from dataclasses import dataclass, field
-
-import pdfplumber
 
 # A page with fewer characters than this is treated as a scan.
 SCAN_CHAR_LIMIT = 40
@@ -121,9 +120,14 @@ def looks_like_pdf(data: bytes) -> bool:
 def count_pages(data: bytes) -> int:
     if not looks_like_pdf(data):
         raise PdfError("The file is not a PDF")
+    import pypdfium2 as pdfium
+
     try:
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
-            return len(pdf.pages)
+        pdf = pdfium.PdfDocument(data)
+        try:
+            return len(pdf)
+        finally:
+            pdf.close()
     except Exception as exc:
         raise PdfError(f"The PDF could not be opened: {exc}") from exc
 
@@ -259,17 +263,222 @@ def _without_page_furniture(raw_pages: list[tuple]) -> list[tuple]:
     return cleaned
 
 
-def read_pdf(data: bytes, max_pages: int | None = None) -> PdfContent:
-    """Read every page's lines (in reading order) and its annotations."""
-    if not looks_like_pdf(data):
-        raise PdfError("The file is not a PDF")
-    content = PdfContent()
+# Characters closer together than this (in points) belong to one word.
+WORD_GAP = 3.0
+# Some papers set lines so tightly that the gap between two words is under
+# WORD_GAP and nothing marks it. Measured on a real paper, gaps inside a word
+# stay below a tenth of the type size and gaps between words start at an eighth.
+TIGHT_WORD_GAP = 0.11
+# (top, x0, x1, bottom, text, type size)
+_Char = tuple[float, float, float, float, str, float]
+# A space pdfium put in itself counts unless the two characters overlap by more than this.
+GUESSED_SPACE_OVERLAP = 0.5
+# pdfium's annotation subtype numbers (FPDF_ANNOT_*) for the kinds in MARK_SUBTYPES.
+_PDFIUM_SUBTYPES = {
+    1: "text",
+    3: "freetext",
+    4: "line",
+    5: "square",
+    6: "circle",
+    7: "polygon",
+    8: "polyline",
+    9: "highlight",
+    10: "underline",
+    11: "squiggly",
+    12: "strikeout",
+    13: "stamp",
+    15: "ink",
+}
+
+RawPage = tuple[int, float, float, list[dict], list[Annotation]]
+
+
+def _pdfium_words(textpage, page_height: float) -> list[dict]:  # noqa: ANN001 (pdfium text page)
+    """The words of one page with their boxes, measured from the top of the page.
+
+    Built the way pdfplumber builds them, so the layout rules that follow see the
+    same thing: characters are grouped into lines by their top edge, ordered left
+    to right, and split into words at spaces and at gaps wider than WORD_GAP.
+    """
+    import ctypes
+
+    import pypdfium2.raw as pdfium_raw
+
+    left, right, bottom, top = (ctypes.c_double() for _ in range(4))
+    rect = pdfium_raw.FS_RECTF()
+    matrix = pdfium_raw.FS_MATRIX()
+    # A space keeps its place in the line as a character with no text.
+    chars: list[_Char] = []
+    space_guessed = False
+    for index in range(textpage.count_chars()):
+        code = pdfium_raw.FPDFText_GetUnicode(textpage, index)
+        if not code or code in (0xFFFE, 0xFFFF):
+            continue
+        char = "-" if code == 2 else chr(code)  # 2: pdfium's hyphen at a line end
+        if pdfium_raw.FPDFText_IsGenerated(textpage, index) == 1:
+            # A space pdfium worked out for itself, where the file has none. It is
+            # checked against the real gap when the next character arrives.
+            space_guessed = char == " "
+            continue
+        if char in "\r\n":
+            continue
+        # The "loose" box is the character's full cell (its advance width), which
+        # is what pdfplumber reports. The tight box hugs the ink.
+        if pdfium_raw.FPDFText_GetLooseCharBox(textpage, index, rect):
+            x0, x1, y_bottom = rect.left, rect.right, rect.bottom
+        elif pdfium_raw.FPDFText_GetCharBox(textpage, index, left, right, bottom, top):
+            x0, x1, y_bottom = left.value, right.value, bottom.value
+        else:
+            continue
+        # pdfplumber's character is as tall as the font size on the page, from its
+        # bottom up. The size in the file is often 1, scaled up by the text matrix.
+        size = pdfium_raw.FPDFText_GetFontSize(textpage, index)
+        if pdfium_raw.FPDFText_GetMatrix(textpage, index, matrix):
+            size *= math.hypot(matrix.c, matrix.d)
+        if size <= 0:
+            size = rect.top - rect.bottom
+        char_bottom = page_height - y_bottom
+        if space_guessed and chars:
+            # pdfium drops control characters such as tabs, which some papers use
+            # between words, and puts a space in their place. On a tightly set line
+            # the gap that is left can be a fraction of a point, far less than
+            # WORD_GAP, so the space is trusted unless the characters overlap.
+            before = chars[-1]
+            same_line = abs(before[3] - char_bottom) < LINE_TOLERANCE
+            if same_line and x0 - before[2] > -GUESSED_SPACE_OVERLAP:
+                edge = min(before[2], x0)
+                chars.append((before[0], edge, edge, before[3], "", before[5]))
+        space_guessed = False
+        chars.append(
+            (char_bottom - size, x0, x1, char_bottom, "" if char.isspace() else char, size)
+        )
+
+    # Lines: characters whose tops are within LINE_TOLERANCE of their neighbour's.
+    chars.sort(key=lambda c: c[0])
+    lines: list[list[_Char]] = []
+    for char in chars:
+        if lines and char[0] - lines[-1][-1][0] <= LINE_TOLERANCE:
+            lines[-1].append(char)
+        else:
+            lines.append([char])
+
+    words: list[dict] = []
+    for line in lines:
+        line.sort(key=lambda c: (c[1], c[4] != ""))
+        gaps = [after[1] - before[2] for before, after in zip(line, line[1:], strict=False)]
+        current: list[_Char] = []
+        for position, char in enumerate(line):
+            if not char[4]:  # a space ends the word
+                if current:
+                    words.append(_word_from(current))
+                    current = []
+                continue
+            if current:
+                gap = gaps[position - 1]
+                if gap > WORD_GAP or _is_tight_word_gap(gap, char, current[-1], gaps, position - 1):
+                    words.append(_word_from(current))
+                    current = []
+            current.append(char)
+        if current:
+            words.append(_word_from(current))
+    return words
+
+
+def _is_tight_word_gap(
+    gap: float, char: _Char, before: _Char, gaps: list[float], index: int
+) -> bool:
+    """Whether a gap under WORD_GAP still separates two words.
+
+    It must be large for the type size, and stand out from the gaps around it:
+    a line set with wide letter-spacing has gaps this size between every letter.
+    """
+    if gap < TIGHT_WORD_GAP * min(char[5], before[5]):
+        return False
+    nearby = sorted(
+        max(0.0, g) for k, g in enumerate(gaps[max(0, index - 5) : index + 6]) if g <= WORD_GAP
+    )
+    usual = nearby[len(nearby) // 2] if nearby else 0.0
+    return gap > 2.5 * usual + 0.3
+
+
+def _word_from(chars: list[_Char]) -> dict:
+    return {
+        "text": "".join(c[4] for c in chars),
+        "x0": min(c[1] for c in chars),
+        "x1": max(c[2] for c in chars),
+        "top": min(c[0] for c in chars),
+        "bottom": max(c[3] for c in chars),
+    }
+
+
+def _pdfium_annotations(page, number: int, page_height: float) -> list[Annotation]:  # noqa: ANN001
+    import pypdfium2.raw as pdfium_raw
+
+    found = []
+    rect = pdfium_raw.FS_RECTF()
+    for index in range(pdfium_raw.FPDFPage_GetAnnotCount(page)):
+        annot = pdfium_raw.FPDFPage_GetAnnot(page, index)
+        if not annot:
+            continue
+        try:
+            subtype = _PDFIUM_SUBTYPES.get(pdfium_raw.FPDFAnnot_GetSubtype(annot))
+            if subtype is None or not pdfium_raw.FPDFAnnot_GetRect(annot, rect):
+                continue
+            found.append(
+                Annotation(
+                    page=number,
+                    subtype=subtype,
+                    x0=float(min(rect.left, rect.right)),
+                    x1=float(max(rect.left, rect.right)),
+                    top=float(page_height - max(rect.top, rect.bottom)),
+                    bottom=float(page_height - min(rect.top, rect.bottom)),
+                )
+            )
+        finally:
+            pdfium_raw.FPDFPage_CloseAnnot(annot)
+    return found
+
+
+def _raw_pages_pdfium(data: bytes, max_pages: int | None) -> list[RawPage]:
+    """Words and marks of every page, read with pdfium (C code, fast)."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(data)
+    try:
+        raw_pages: list[RawPage] = []
+        for index in range(len(pdf)):
+            if max_pages is not None and index >= max_pages:
+                break
+            page = pdf[index]
+            try:
+                width, height = float(page.get_width()), float(page.get_height())
+                textpage = page.get_textpage()
+                try:
+                    words = _pdfium_words(textpage, height)
+                finally:
+                    textpage.close()
+                annots = _pdfium_annotations(page, index + 1, height)
+            finally:
+                page.close()
+            raw_pages.append((index + 1, width, height, words, annots))
+        return raw_pages
+    finally:
+        pdf.close()
+
+
+def _raw_pages_pdfplumber(data: bytes, max_pages: int | None) -> list[RawPage]:
+    """The same, read with pdfplumber (pure Python, about twenty times slower).
+
+    Kept as the fallback for a file pdfium cannot open.
+    """
+    import pdfplumber
+
     try:
         pdf = pdfplumber.open(io.BytesIO(data))
     except Exception as exc:
         raise PdfError(f"The PDF could not be opened: {exc}") from exc
+    raw_pages: list[RawPage] = []
     with pdf:
-        raw_pages = []
         for index, page in enumerate(pdf.pages):
             if max_pages is not None and index >= max_pages:
                 break
@@ -294,6 +503,21 @@ def read_pdf(data: bytes, max_pages: int | None = None) -> PdfContent:
             # pdfplumber keeps every object of every page it has read. On a paper
             # with drawn-in pen marks that grew to over 500 MB for 60 pages.
             page.close()
+    return raw_pages
+
+
+def read_pdf(data: bytes, max_pages: int | None = None, engine: str = "pdfium") -> PdfContent:
+    """Read every page's lines (in reading order) and its annotations."""
+    if not looks_like_pdf(data):
+        raise PdfError("The file is not a PDF")
+    content = PdfContent()
+    if engine == "pdfium":
+        try:
+            raw_pages = _raw_pages_pdfium(data, max_pages)
+        except Exception:  # pdfium raises its own error types
+            raw_pages = _raw_pages_pdfplumber(data, max_pages)
+    else:
+        raw_pages = _raw_pages_pdfplumber(data, max_pages)
 
     raw_pages = _without_page_furniture(raw_pages)
     splits = {

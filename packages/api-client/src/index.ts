@@ -110,6 +110,10 @@ function messageFrom(body: unknown, fallback: string): string {
   return fallback;
 }
 
+const WAKING = new Set([502, 503]);
+const WAKE_RETRIES = 12;
+const WAKE_RETRY_MS = 8000;
+
 export interface ClientOptions {
   /** Prefix for every request. Leave empty when the web app proxies /v1 to the API. */
   baseUrl?: string;
@@ -119,12 +123,21 @@ export function createClient(options: ClientOptions = {}) {
   const baseUrl = options.baseUrl ?? "";
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const response = await fetch(`${baseUrl}/v1${path}`, {
-      method,
-      credentials: "include",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    const send = () =>
+      fetch(`${baseUrl}/v1${path}`, {
+        method,
+        credentials: "include",
+        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    // A hosted API that has gone to sleep answers 502 or 503 until it is awake
+    // again, which can take over a minute. Those answers come from the host, not
+    // from the API, so the request was not carried out and is safe to send again.
+    let response = await send();
+    for (let attempt = 0; attempt < WAKE_RETRIES && WAKING.has(response.status); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, WAKE_RETRY_MS));
+      response = await send();
+    }
     if (response.status === 204) return undefined as T;
     const data: unknown = await response.json().catch(() => null);
     if (!response.ok) {

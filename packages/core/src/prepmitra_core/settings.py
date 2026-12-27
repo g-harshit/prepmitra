@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     # worker costs extra; leave off when `prepmitra_worker` runs as its own service.
     embedded_worker: bool = False
 
+    # Hosts with a free plan put a service to sleep when nobody has visited for a
+    # while. While the API is awake it can request these addresses (its own and
+    # the website's) every few minutes during the given hours, so neither sleeps
+    # in the middle of a session. Empty: off.
+    keep_awake_urls: str = ""
+    keep_awake_hours: str = "14:00-01:00"  # local time, may run past midnight
+    keep_awake_utc_offset: str = "+05:30"  # India
+
     # File storage: "s3" for Cloudflare R2 (or any S3-compatible store), "local" for a folder.
     storage_backend: Literal["local", "s3"] = "local"
     local_storage_dir: str = ".data/storage"

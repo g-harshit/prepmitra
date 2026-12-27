@@ -636,3 +636,23 @@ def test_a_job_interrupted_by_a_restart_is_picked_up_again(harness):
     with db.session_scope() as session:
         kinds = session.scalars(select(Job.status).where(Job.status == jobs.RUNNING)).all()
     assert kinds == []
+
+
+def test_keep_awake_hours_can_run_past_midnight():
+    from datetime import UTC, datetime
+
+    from prepmitra_api.keep_awake import within_hours
+
+    def at(hour: int, minute: int = 0) -> datetime:  # India time, given as UTC
+        return datetime(2026, 12, 27, hour, minute, tzinfo=UTC)
+
+    india = "+05:30"
+    assert within_hours(at(8, 30), "14:00-01:00", india)  # 2:00 pm
+    assert within_hours(at(18, 0), "14:00-01:00", india)  # 11:30 pm
+    assert within_hours(at(19, 29), "14:00-01:00", india)  # 12:59 am
+    assert not within_hours(at(19, 30), "14:00-01:00", india)  # 1:00 am
+    assert not within_hours(at(8, 29), "14:00-01:00", india)  # 1:59 pm
+    assert not within_hours(at(2, 0), "14:00-01:00", india)  # 7:30 am
+    assert within_hours(at(4, 0), "09:00-18:00", india) and not within_hours(
+        at(13, 0), "09:00-18:00", india
+    )

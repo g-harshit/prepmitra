@@ -15,6 +15,7 @@ from prepmitra_core.pipeline.runner import recover_interrupted, run_pending
 from prepmitra_core.settings import Settings, get_settings
 from prepmitra_core.storage import LocalStorage, Storage, build_storage, check_storage
 
+from . import keep_awake
 from .routers import auth, exams, learning, local_storage, mocks
 
 log = logging.getLogger("prepmitra.api")
@@ -65,6 +66,19 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         worker.start()
         log.info("Embedded worker started.")
+    urls = [u.strip() for u in app.state.settings.keep_awake_urls.split(",") if u.strip()]
+    if urls:
+        threading.Thread(
+            target=keep_awake.run,
+            args=(
+                stop,
+                urls,
+                app.state.settings.keep_awake_hours,
+                app.state.settings.keep_awake_utc_offset,
+            ),
+            name="keep-awake",
+            daemon=True,
+        ).start()
     yield
     stop.set()
     if worker is not None:
