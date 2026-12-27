@@ -89,7 +89,8 @@ class Topic(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     exam_paper: Mapped[ExamPaper] = relationship(back_populates="topics")
-    parent: Mapped[Topic | None] = relationship(remote_side="Topic.id")
+    # A subtopic is always shown with its topic, so the two come in one query.
+    parent: Mapped[Topic | None] = relationship(remote_side="Topic.id", lazy="joined", join_depth=1)
 
 
 class QuestionType(Base):
@@ -139,9 +140,9 @@ class Mock(Base):
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
-    exam_paper: Mapped[ExamPaper] = relationship()
+    exam_paper: Mapped[ExamPaper] = relationship(lazy="joined")
     files: Mapped[list[MockFile]] = relationship(
-        back_populates="mock", cascade="all, delete-orphan"
+        back_populates="mock", cascade="all, delete-orphan", lazy="selectin"
     )
     questions: Mapped[list[Question]] = relationship(
         back_populates="mock", cascade="all, delete-orphan", order_by="Question.number"
@@ -189,16 +190,19 @@ class Question(Base):
     source: Mapped[str] = mapped_column(String(16), default="text")
 
     mock: Mapped[Mock] = relationship(back_populates="questions")
-    topic: Mapped[Topic | None] = relationship()
-    question_type: Mapped[QuestionType | None] = relationship()
+    # The rows below are read for every question of a mock on most pages. "selectin"
+    # fetches each kind in one query for all the questions loaded together. Left
+    # lazy, a 150-question mock cost several hundred round trips to the database.
+    topic: Mapped[Topic | None] = relationship(lazy="selectin")
+    question_type: Mapped[QuestionType | None] = relationship(lazy="selectin")
     key_entry: Mapped[AnswerKeyEntry | None] = relationship(
-        back_populates="question", cascade="all, delete-orphan", uselist=False
+        back_populates="question", cascade="all, delete-orphan", uselist=False, lazy="selectin"
     )
     response: Mapped[Response | None] = relationship(
-        back_populates="question", cascade="all, delete-orphan", uselist=False
+        back_populates="question", cascade="all, delete-orphan", uselist=False, lazy="selectin"
     )
     explanations: Mapped[list[Explanation]] = relationship(
-        back_populates="question", cascade="all, delete-orphan"
+        back_populates="question", cascade="all, delete-orphan", lazy="selectin"
     )
     practice_questions: Mapped[list[PracticeQuestion]] = relationship(
         back_populates="parent_question", cascade="all, delete-orphan"

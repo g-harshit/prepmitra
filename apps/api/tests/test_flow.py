@@ -656,3 +656,40 @@ def test_keep_awake_hours_can_run_past_midnight():
     assert within_hours(at(4, 0), "09:00-18:00", india) and not within_hours(
         at(13, 0), "09:00-18:00", india
     )
+
+
+def test_pages_do_not_query_the_database_once_per_question(harness):
+    """The mock list once made hundreds of queries per mock, one for each question's answer."""
+    from prepmitra_core import db
+    from sqlalchemy import event
+
+    client = harness.client()
+    finished = create_and_start(
+        client, {"paper": build_paper(with_answers=True, pen_marks=True)}, title="Finished"
+    )
+    harness.work()
+    client.post(f"/v1/mocks/{finished}/questions/confirm")
+    harness.work()
+    client.post(f"/v1/mocks/{finished}/responses/confirm", json={"skip_undetected": True})
+    harness.work()
+    assert status(client, finished)["status"] == "report_ready"
+    create_and_start(client, {"paper": build_paper()}, title="Still being checked")
+    harness.work()
+
+    queries = []
+    engine = db.get_engine()
+    listener = lambda *args: queries.append(args[2])  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        counts = {}
+        for path in ("/v1/mocks", f"/v1/mocks/{finished}", f"/v1/mocks/{finished}/questions"):
+            queries.clear()
+            assert client.get(path).status_code == 200
+            counts[path] = len(queries)
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+
+    # A fixed handful each, however many questions the mocks hold.
+    assert counts["/v1/mocks"] <= 5, counts
+    assert counts[f"/v1/mocks/{finished}"] <= 5, counts
+    assert counts[f"/v1/mocks/{finished}/questions"] <= 10, counts

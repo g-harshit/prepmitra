@@ -2,29 +2,95 @@
 
 from __future__ import annotations
 
-from prepmitra_core.models import Mock, Question
+import uuid
+from dataclasses import dataclass
+
+from prepmitra_core.models import AnswerKeyEntry, Mock, Question, Response
 from prepmitra_core.pipeline.stages import LOW_CONFIDENCE
-from prepmitra_core.reports import result_for, score_mock
+from prepmitra_core.reports import marking_scheme, result_for
+from prepmitra_core.scoring import max_score_for
+from sqlalchemy import ColumnElement, and_, case, func, select
+from sqlalchemy.orm import Session, object_session
 
 from .schemas import KeyOut, MockCounts, MockOut, QuestionOut, ResponseOut
 
 
-def mock_out(mock: Mock) -> MockOut:
-    questions = list(mock.questions)
-    active = [q for q in questions if not q.excluded]
-    counts = MockCounts(
-        questions=len(questions),
-        excluded=len(questions) - len(active),
-        low_confidence_questions=sum(1 for q in active if q.confidence < LOW_CONFIDENCE),
-        not_detected=sum(1 for q in active if q.response and q.response.status == "not_detected"),
-        low_confidence_answers=sum(
-            1
-            for q in active
-            if q.response
-            and q.response.status == "answered"
-            and q.response.confidence < LOW_CONFIDENCE
-        ),
+@dataclass(frozen=True)
+class _Counted:
+    counts: MockCounts
+    graded: int  # kept questions that have an answer key
+
+
+_NOTHING = _Counted(
+    MockCounts(
+        questions=0,
+        excluded=0,
+        low_confidence_questions=0,
+        not_detected=0,
+        low_confidence_answers=0,
+    ),
+    0,
+)
+
+
+def _count(session: Session, mock_ids: list[uuid.UUID]) -> dict[uuid.UUID, _Counted]:
+    """Question counts for several mocks in one query.
+
+    Counting in the database matters here: the list of mocks is the first thing a
+    signed-in user sees, and loading every question of every mock to count them
+    took seconds for a single 150-question mock.
+    """
+    if not mock_ids:
+        return {}
+    kept = Question.excluded.is_(False)
+
+    def how_many(condition: ColumnElement[bool]) -> ColumnElement[int]:
+        return func.coalesce(func.sum(case((condition, 1), else_=0)), 0)
+
+    rows = session.execute(
+        select(
+            Question.mock_id,
+            func.count(Question.id),
+            how_many(Question.excluded.is_(True)),
+            how_many(and_(kept, Question.confidence < LOW_CONFIDENCE)),
+            how_many(and_(kept, Response.status == "not_detected")),
+            how_many(
+                and_(kept, Response.status == "answered", Response.confidence < LOW_CONFIDENCE)
+            ),
+            how_many(and_(kept, AnswerKeyEntry.correct_option.is_not(None))),
+        )
+        .outerjoin(Response, Response.question_id == Question.id)
+        .outerjoin(AnswerKeyEntry, AnswerKeyEntry.question_id == Question.id)
+        .where(Question.mock_id.in_(mock_ids))
+        .group_by(Question.mock_id)
     )
+    return {
+        mock_id: _Counted(
+            MockCounts(
+                questions=total,
+                excluded=excluded,
+                low_confidence_questions=unsure,
+                not_detected=not_detected,
+                low_confidence_answers=unsure_answers,
+            ),
+            graded,
+        )
+        for mock_id, total, excluded, unsure, not_detected, unsure_answers, graded in rows
+    }
+
+
+def mocks_out(session: Session, mocks: list[Mock]) -> list[MockOut]:
+    counted = _count(session, [mock.id for mock in mocks])
+    return [_mock_out(mock, counted.get(mock.id, _NOTHING)) for mock in mocks]
+
+
+def mock_out(mock: Mock) -> MockOut:
+    session = object_session(mock)
+    assert session is not None, "the mock must belong to a session"
+    return mocks_out(session, [mock])[0]
+
+
+def _mock_out(mock: Mock, counted: _Counted) -> MockOut:
     ready = mock.status == "report_ready"
     return MockOut(
         id=mock.id,
@@ -38,10 +104,10 @@ def mock_out(mock: Mock) -> MockOut:
         key_source=mock.key_source,
         answers_source=mock.answers_source,
         score=mock.score if ready else None,
-        max_score=score_mock(mock).max_score if ready else None,
+        max_score=max_score_for(counted.graded, marking_scheme(mock)) if ready else None,
         notes=list(mock.notes or []),
         files=sorted(f.kind for f in mock.files),
-        counts=counts,
+        counts=counted.counts,
         created_at=mock.created_at,
     )
 

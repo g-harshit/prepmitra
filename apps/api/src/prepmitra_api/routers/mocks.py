@@ -36,7 +36,7 @@ from ..schemas import (
     ResponsesIn,
     UploadTarget,
 )
-from ..serializers import mock_out, question_out
+from ..serializers import mock_out, mocks_out, question_out
 
 router = APIRouter(tags=["mocks"])
 
@@ -143,7 +143,7 @@ def list_mocks(
     mocks = session.scalars(
         select(Mock).where(Mock.user_id == user.id).order_by(Mock.created_at.desc())
     )
-    return [mock_out(m) for m in mocks]
+    return mocks_out(session, list(mocks))
 
 
 @router.get("/mocks/{mock_id}", response_model=MockOut)

@@ -10,7 +10,7 @@ from dataclasses import asdict
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .models import Mock, Question, Topic
 from .scoring import (
@@ -126,6 +126,8 @@ def build_trends(session: Session, user_id: Any) -> dict[str, Any]:
             select(Mock)
             .where(Mock.user_id == user_id, Mock.status == "report_ready")
             .order_by(Mock.created_at)
+            # All the mocks' questions in one query, not one query per mock.
+            .options(selectinload(Mock.questions))
         )
     )
     points = []

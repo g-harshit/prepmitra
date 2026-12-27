@@ -84,6 +84,11 @@ def _round(value: Fraction) -> float:
     return round(float(value), 2)
 
 
+def max_score_for(graded: int, scheme: MarkingScheme) -> float:
+    """The most that can be scored on ``graded`` questions: those kept and with a key."""
+    return _round(scheme.marks * graded)
+
+
 def tally(results: Iterable[QuestionResult], scheme: MarkingScheme) -> Tally:
     counts: dict[str, int] = defaultdict(int)
     for result in results:
@@ -104,7 +109,7 @@ def tally(results: Iterable[QuestionResult], scheme: MarkingScheme) -> Tally:
         marks_gained=_round(gained),
         marks_lost=_round(lost),
         score=_round(gained - lost),
-        max_score=_round(scheme.marks * (correct + wrong + skipped)),
+        max_score=max_score_for(correct + wrong + skipped, scheme),
         accuracy=round(correct / attempted, 4) if attempted else None,
     )
 
