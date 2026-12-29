@@ -693,3 +693,47 @@ def test_pages_do_not_query_the_database_once_per_question(harness):
     assert counts["/v1/mocks"] <= 5, counts
     assert counts[f"/v1/mocks/{finished}"] <= 5, counts
     assert counts[f"/v1/mocks/{finished}/questions"] <= 10, counts
+
+
+def test_saving_the_answer_sheet_is_a_handful_of_queries(harness):
+    """Each query is a round trip to the hosted database, so their number is the wait."""
+    from prepmitra_core import db
+    from sqlalchemy import event
+
+    client = harness.client()
+    mock_id = create_and_start(client, {"paper": build_paper(with_answers=True, pen_marks=True)})
+    harness.work()
+    client.post(f"/v1/mocks/{mock_id}/questions/confirm")
+    harness.work()
+    questions = client.get(f"/v1/mocks/{mock_id}/questions").json()
+    assert len(questions) >= 10
+    # Every answer changed, and not all in the same way, which is the most a save
+    # can have to write.
+    payload = [
+        {"question_id": q["id"], "status": "answered", "chosen_option": "d", "guessed": True}
+        if q["number"] % 3
+        else {"question_id": q["id"], "status": "skipped", "chosen_option": None, "guessed": False}
+        for q in questions
+    ]
+
+    queries = []
+    engine = db.get_engine()
+    listener = lambda *args: queries.append(args[2])  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        saved = client.put(f"/v1/mocks/{mock_id}/responses", json={"responses": payload})
+        save_queries = len(queries)
+        updates = [q for q in queries if q.startswith("UPDATE responses")]
+        queries.clear()
+        confirmed = client.post(
+            f"/v1/mocks/{mock_id}/responses/confirm", json={"skip_undetected": True}
+        )
+        confirm_queries = len(queries)
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+
+    assert saved.status_code == 200, saved.text
+    assert confirmed.status_code == 200, confirmed.text
+    assert len(updates) == 1, "every changed answer goes to the database together"
+    assert save_queries <= 12, save_queries
+    assert confirm_queries <= 14, confirm_queries

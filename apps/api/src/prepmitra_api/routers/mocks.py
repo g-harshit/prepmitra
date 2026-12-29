@@ -15,6 +15,7 @@ from prepmitra_core.settings import Settings
 from prepmitra_core.storage import Storage, file_key
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from ..deps import (
     current_user,
@@ -237,6 +238,8 @@ def confirm_questions(
 
 # ---------- answer grid ----------
 
+SAVED_ANSWER_COLUMNS = ("status", "chosen_option", "guessed", "capture_source", "confidence")
+
 
 @router.put("/mocks/{mock_id}/responses", response_model=MockOut)
 def save_responses(
@@ -257,18 +260,31 @@ def save_responses(
             raise HTTPException(422, f"Question {question.number} is answered but has no option.")
         if mock.status == "report_ready" and item.status == "not_detected":
             raise HTTPException(422, "After the report, an answer must be an option or skipped.")
-        response = question.response or Response(question_id=question.id)
-        changed = (response.status, response.chosen_option) != (
+        chosen = item.chosen_option if item.status == "answered" else None
+        guessed = item.guessed and item.status == "answered"
+        response = question.response
+        if response is not None and (response.status, response.chosen_option, response.guessed) == (
             item.status,
-            item.chosen_option if item.status == "answered" else None,
-        )
-        response.status = item.status
-        response.chosen_option = item.chosen_option if item.status == "answered" else None
-        response.guessed = item.guessed and item.status == "answered"
-        if changed:
+            chosen,
+            guessed,
+        ):
+            continue  # nothing to write for this question
+        is_new = response is None
+        response = response or Response(question_id=question.id)
+        if (response.status, response.chosen_option) != (item.status, chosen):
             response.capture_source = "manual"
             response.confidence = 1.0
-        question.response = response
+        response.status = item.status
+        response.chosen_option = chosen
+        response.guessed = guessed
+        if is_new:
+            question.response = response
+        else:
+            # Write the same columns for every changed answer. Rows that change
+            # different columns are sent as separate statements, each a round trip
+            # to the database: twelve changed answers took six statements.
+            for column in SAVED_ANSWER_COLUMNS:
+                flag_modified(response, column)
     session.flush()
     _rescore(mock)
     return mock_out(mock)
