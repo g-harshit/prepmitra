@@ -1,7 +1,8 @@
 import { ApiError, createClient } from "@prepmitra/api-client";
 
 // Requests go to /v1 on the web app's own origin. next.config.ts proxies them to the API.
-export const api = createClient();
+// The API's own address is used only to wake it when the host has put it to sleep.
+export const api = createClient({ wakeUrl: process.env.NEXT_PUBLIC_API_WAKE_URL });
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;

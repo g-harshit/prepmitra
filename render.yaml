@@ -2,7 +2,7 @@
 # not defined here. See docs/deploy.md.
 #
 # Both services use the free plan, which sleeps after 15 minutes without visitors
-# and takes about a minute to wake. Change `plan` to `0.5c-512mb` to keep one awake.
+# and takes a while to wake. Change `plan` to `0.5c-512mb` to keep one awake.
 
 services:
   - type: web
@@ -10,7 +10,7 @@ services:
     runtime: python
     plan: free
     region: singapore
-    buildCommand: uv sync --frozen --no-dev
+    buildCommand: bash infra/render/build-api.sh
     startCommand: bash infra/render/start-api.sh
     healthCheckPath: /health
     autoDeployTrigger: commit

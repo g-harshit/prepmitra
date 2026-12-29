@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -13,6 +14,7 @@ from prepmitra_ai import AIProvider, build_provider
 from prepmitra_core import db
 from prepmitra_core.pipeline.runner import recover_interrupted, run_pending
 from prepmitra_core.settings import Settings, get_settings
+from prepmitra_core.startup import prepare_database
 from prepmitra_core.storage import LocalStorage, Storage, build_storage, check_storage
 
 from . import keep_awake
@@ -38,6 +40,20 @@ def provider_from_settings(settings: Settings) -> tuple[AIProvider | None, str]:
 
 
 WORKER_POLL_SECONDS = 1.0
+STORAGE_CHECK_DELAY_SECONDS = 30.0
+
+
+def _check_storage_later(storage: Storage, delay: float = STORAGE_CHECK_DELAY_SECONDS) -> None:
+    """Report wrong storage settings in the log, without holding up the start.
+
+    A sleeping host starts the API for a visitor who is waiting, so the check runs
+    after their first requests have been answered.
+    """
+    time.sleep(delay)
+    try:
+        log.info("Uploads are kept in %s.", check_storage(storage))
+    except Exception as exc:
+        log.error("Uploads will fail until this is fixed. %s", exc)
 
 
 def _work_until(stop: threading.Event, app: FastAPI) -> None:
@@ -133,7 +149,12 @@ def app() -> FastAPI:  # uvicorn --factory entry point
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
-    application = create_app()
-    # Fails the start, and so the deploy, when the storage settings are wrong.
-    log.info("Uploads are kept in %s.", check_storage(application.state.storage))
+    settings = get_settings()
+    if settings.prepare_database_on_start:
+        db.configure(settings.database_url)
+        prepare_database(settings)
+    application = create_app(settings)
+    threading.Thread(
+        target=_check_storage_later, args=(application.state.storage,), daemon=True
+    ).start()
     return application

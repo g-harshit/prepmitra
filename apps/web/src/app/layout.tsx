@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
+import { ServerWake } from "@/components/server-wake";
 import { SessionGate } from "@/components/session";
 
 // Anek is designed as one family across Latin and Devanagari, so English and
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
+        <ServerWake />
         <SessionGate>{children}</SessionGate>
       </body>
     </html>

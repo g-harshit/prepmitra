@@ -110,17 +110,54 @@ function messageFrom(body: unknown, fallback: string): string {
   return fallback;
 }
 
+// A hosted API that has gone to sleep answers 502 or 503 until it is awake again.
 const WAKING = new Set([502, 503]);
-const WAKE_RETRIES = 12;
-const WAKE_RETRY_MS = 8000;
+const WAKE_RETRY_MS = 3000;
+const WAKE_WAIT_MS = 180_000;
+
+type WakeListener = (waking: boolean) => void;
+const wakeListeners = new Set<WakeListener>();
+let waitingRequests = 0;
+
+function countWaiting(change: 1 | -1): void {
+  const before = waitingRequests > 0;
+  waitingRequests += change;
+  const after = waitingRequests > 0;
+  if (before !== after) wakeListeners.forEach((listener) => listener(after));
+}
+
+/**
+ * Be told when requests start and stop waiting for a sleeping server, so the page
+ * can say why nothing is happening. Returns a function that stops the calls.
+ */
+export function onServerWaking(listener: WakeListener): () => void {
+  wakeListeners.add(listener);
+  if (waitingRequests > 0) listener(true);
+  return () => {
+    wakeListeners.delete(listener);
+  };
+}
 
 export interface ClientOptions {
   /** Prefix for every request. Leave empty when the web app proxies /v1 to the API. */
   baseUrl?: string;
+  /**
+   * An address on the API itself, for when requests reach it through the website.
+   * The host wakes the website and the API separately, and the API only starts to
+   * wake once a request arrives at its own address. Asking it directly, at the same
+   * moment as the website, lets the two waits overlap instead of adding up.
+   */
+  wakeUrl?: string;
 }
 
 export function createClient(options: ClientOptions = {}) {
   const baseUrl = options.baseUrl ?? "";
+
+  function nudgeApi(): void {
+    if (!options.wakeUrl) return;
+    // "no-cors": the answer cannot be read and does not need to be. Arriving is enough.
+    fetch(options.wakeUrl, { mode: "no-cors", cache: "no-store" }).catch(() => {});
+  }
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const send = () =>
@@ -130,13 +167,22 @@ export function createClient(options: ClientOptions = {}) {
         headers: body === undefined ? undefined : { "Content-Type": "application/json" },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-    // A hosted API that has gone to sleep answers 502 or 503 until it is awake
-    // again, which can take over a minute. Those answers come from the host, not
-    // from the API, so the request was not carried out and is safe to send again.
+    // A 502 or 503 comes from the host while the API wakes, not from the API, so
+    // the request was not carried out and is safe to send again. Ask again every
+    // few seconds: the API starts answering the moment it is up.
     let response = await send();
-    for (let attempt = 0; attempt < WAKE_RETRIES && WAKING.has(response.status); attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, WAKE_RETRY_MS));
-      response = await send();
+    if (WAKING.has(response.status)) {
+      countWaiting(1);
+      nudgeApi();
+      try {
+        const giveUpAt = Date.now() + WAKE_WAIT_MS;
+        while (WAKING.has(response.status) && Date.now() < giveUpAt) {
+          await new Promise((resolve) => setTimeout(resolve, WAKE_RETRY_MS));
+          response = await send();
+        }
+      } finally {
+        countWaiting(-1);
+      }
     }
     if (response.status === 204) return undefined as T;
     const data: unknown = await response.json().catch(() => null);
@@ -149,6 +195,11 @@ export function createClient(options: ClientOptions = {}) {
   return {
     // Sign-in and profile
     config: () => request<PublicConfig>("GET", "/config"),
+    /** A cheap request that wakes a sleeping API, or keeps an awake one from sleeping. */
+    wake: () => {
+      nudgeApi();
+      return request<PublicConfig>("GET", "/config");
+    },
     me: () => request<User>("GET", "/me"),
     signInWithGoogle: (credential: string) => request<User>("POST", "/auth/google", { credential }),
     signInForDevelopment: () => request<User>("POST", "/auth/dev", {}),

@@ -76,14 +76,21 @@ class OpenAIProvider:
         image_detail: str = "high",
         client: Any | None = None,
     ) -> None:
-        if client is None:
-            from openai import OpenAI
-
-            client = OpenAI(api_key=api_key)
-        self._client = client
+        self._api_key = api_key
+        self._made_client = client
         self._model = model
         self._vision_model = vision_model or model
         self._image_detail = image_detail
+
+    @property
+    def _client(self) -> Any:
+        # Made on first use: loading the OpenAI library takes over a second of
+        # processor time, and a start-up should not pay for it.
+        if self._made_client is None:
+            from openai import OpenAI
+
+            self._made_client = OpenAI(api_key=self._api_key)
+        return self._made_client
 
     # ---------- shared call ----------
 

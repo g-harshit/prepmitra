@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # A hosted database's own connection string ("postgres://...") can be pasted as it is.
     database_url: str = "postgresql+psycopg://prepmitra:prepmitra@localhost:5432/prepmitra"
 
+    # Bring the tables and exam settings up to date when the API starts, in place of
+    # running the migrate and seed commands first. For hosts that start the API often.
+    prepare_database_on_start: bool = False
+
     # Run the background worker inside the API process. For hosts where a separate
     # worker costs extra; leave off when `prepmitra_worker` runs as its own service.
     embedded_worker: bool = False

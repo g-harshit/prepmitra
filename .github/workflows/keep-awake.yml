@@ -1,8 +1,10 @@
 name: Keep the live site awake
 
 # Render's free plan puts a service to sleep after 15 minutes without visitors and
-# takes about a minute to wake it. This sends both services a request every five
-# minutes from 2 pm to 1 am India time, so they stay awake through those hours.
+# takes a while to wake it. This wakes both services every five minutes from 2 pm
+# to 1 am India time. GitHub skips most of these runs on a quiet repository, so it
+# is only a starter: once the API is awake it keeps itself and the website awake
+# through those hours (KEEP_AWAKE_URLS), and so does anyone using the site.
 #
 # Why not all day: the free plan gives 750 running hours a month, shared by the API
 # and the website. About 11 hours a day each uses roughly 700 of them. Going over
@@ -30,11 +32,23 @@ jobs:
     steps:
       - name: Send a request to the API and the website
         run: |
-          # A sleeping service answers only after it has woken, so allow it time.
-          # A failed request is reported in the log but does not fail the run:
-          # the next run, five minutes later, tries again.
-          for url in https://prepmitra-api.onrender.com/health https://prepmitra.onrender.com/; do
-            code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
-              --max-time 150 --retry 1 --retry-delay 5 "$url" || true)
-            echo "$url answered $code"
-          done
+          # A sleeping service answers 502 for the first few seconds and sometimes
+          # for longer, so one request is not enough: ask each service every five
+          # seconds until it answers 200, for up to four minutes, both at once.
+          # A service that never answers is reported in the log but does not fail
+          # the run: the next run tries again.
+          wake() {
+            local url="$1" code="" started=$SECONDS
+            while [ $((SECONDS - started)) -lt 240 ]; do
+              code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 60 "$url" || true)
+              if [ "$code" = "200" ]; then
+                echo "$url answered 200 after $((SECONDS - started)) s"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "$url did not wake in four minutes (last answer: $code)"
+          }
+          wake https://prepmitra-api.onrender.com/health &
+          wake https://prepmitra.onrender.com/ &
+          wait

@@ -12,8 +12,9 @@ import hashlib
 import hmac
 import shutil
 import time
+from functools import cached_property
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import quote, urlencode
 
 from .settings import Settings, get_settings
@@ -109,17 +110,25 @@ class S3Storage:
         secret_access_key: str,
         expires_seconds: int = 600,
     ) -> None:
-        import boto3
-        from botocore.config import Config
-
         self._bucket = bucket
         self.bucket = bucket
         self._expires = expires_seconds
-        self._client = boto3.client(
+        self._endpoint_url = endpoint_url
+        self._access_key_id = access_key_id
+        self._secret_access_key = secret_access_key
+
+    @cached_property
+    def _client(self) -> Any:
+        # Made on first use. Loading boto3 and building a client takes over a second
+        # of processor time, which a small host turns into many seconds of start-up.
+        import boto3
+        from botocore.config import Config
+
+        return boto3.client(
             "s3",
-            endpoint_url=endpoint_url,
-            aws_access_key_id=access_key_id,
-            aws_secret_access_key=secret_access_key,
+            endpoint_url=self._endpoint_url,
+            aws_access_key_id=self._access_key_id,
+            aws_secret_access_key=self._secret_access_key,
             region_name="auto",
             config=Config(signature_version="s3v4"),
         )
@@ -179,8 +188,8 @@ CHECK_KEY = "health/startup-check.txt"
 def check_storage(storage: Storage) -> str:
     """Write a small file and read it back. Returns a description for the log.
 
-    Run when the hosted API starts, so wrong storage keys or a wrong bucket stop
-    the deploy there instead of failing a user's first upload.
+    Run shortly after the hosted API starts, so wrong storage keys or a wrong
+    bucket show up in the log there and not as a user's failed upload.
     """
     if isinstance(storage, S3Storage):
         marker = b"written by the API at start-up"

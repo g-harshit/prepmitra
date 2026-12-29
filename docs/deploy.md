@@ -49,11 +49,13 @@ service's own disk, which Render clears on every restart.
 
 ## How the services run
 
-- **API** (`prepmitra-api`): `infra/render/start-api.sh` applies database migrations, copies the
-  exam settings into the database, then starts the API. Because Render has no free background
-  workers, the same script also starts the worker as a second process in this service
-  (`WORKER_IN_API_SERVICE=true`). When the worker starts it puts back in the queue any job that an
-  earlier run left unfinished, so a restart in the middle of a paper does not leave it stuck.
+- **API** (`prepmitra-api`): `infra/render/build-api.sh` installs the packages and compiles the
+  Python files. `infra/render/start-api.sh` starts the API, which checks as it starts that the
+  database tables and exam settings are current (`PREPARE_DATABASE_ON_START`) and only runs the
+  migrations when they are not. Because Render has no free background workers, the same script
+  also starts the worker as a second process in this service (`WORKER_IN_API_SERVICE=true`), once
+  the API is listening. When the worker starts it puts back in the queue any job that an earlier
+  run left unfinished, so a restart in the middle of a paper does not leave it stuck.
 - **Website** (`prepmitra`): passes every `/v1` request on to the API, so the browser only ever
   talks to the website's own address. `API_URL` is read when the site is built; after changing
   it, deploy the website again.
@@ -61,22 +63,46 @@ service's own disk, which Render clears on every restart.
 ## The free plan
 
 Both services are on Render's free plan: about 512 MB of memory and a tenth of a CPU, so a long
-paper is slow to process. A free service that has had no visitors for 15 minutes goes to sleep
-and takes about a minute to wake.
+paper is slow to process. A free service that has had no visitors for 15 minutes goes to sleep.
 
-Two things keep them awake from 2 pm to 1 am India time:
+### What waking costs
+
+The two services sleep and wake separately, and Render takes its own time before it even starts
+one: measured on 30 December 2026 with both asleep, 24 seconds for the website and about a minute
+for the API. Until a service is up, Render answers requests for it with 502. That first click
+took 144 seconds to get an answer: the website woke, only then did a request reach the API's
+address and start it waking, and the API's own start took another 50 seconds.
+
+What the code does about it:
+
+- The API's start does as little as possible: compiled Python files from the build, one query to
+  see that the tables are current, the storage and OpenAI libraries loaded on first use, the
+  storage check half a minute after the start, and the worker started after the API.
+- The website wakes the API as soon as it starts itself (`apps/web/src/instrumentation.ts`), and
+  the browser asks the API directly at its own address the moment a request comes back 502, so
+  the two wake at the same time.
+- An open page wakes the server as soon as the visitor returns to it, and keeps it awake while
+  they are using it, at any hour.
+- While a request waits, the page says the server is starting and repeats the request every
+  three seconds, so nothing has to be clicked twice.
+
+Render's own delay before it starts a sleeping service cannot be shortened from here.
+
+### Keeping it awake
+
+Two things keep the services awake from 2 pm to 1 am India time:
 
 - While the API is awake it requests itself and the website every four minutes
-  (`KEEP_AWAKE_URLS` and `KEEP_AWAKE_HOURS` in `render.yaml`). This is the one that matters: once
-  the first visitor of the afternoon has woken the site, it stays awake until 1 am.
-- `.github/workflows/keep-awake.yml` asks GitHub to request both every five minutes in the same
-  hours. GitHub runs it only now and then, so treat it as an occasional early wake-up.
+  (`KEEP_AWAKE_URLS` and `KEEP_AWAKE_HOURS` in `render.yaml`). It cannot wake itself: something
+  has to wake it first each day.
+- `.github/workflows/keep-awake.yml` asks GitHub to wake both every five minutes in the same
+  hours, and waits up to four minutes for each to answer. GitHub runs it only a few times a day
+  on a quiet repository, so the services are often asleep until the first visitor or the first
+  run that GitHub does make. A scheduler that keeps to its times (a Cloudflare Worker with a cron
+  trigger, cron-job.org, UptimeRobot) requesting both addresses would close that gap.
 
-The first visit after a quiet spell still waits about a minute for each service to wake. While
-that happens the website repeats a request that the host answered with 502 or 503, so the visitor
-sees a slow page and not an error. The window cannot cover the whole day: the free plan allows
-750 running hours a month across both services, and going over suspends both until the next
-month.
+The window cannot cover the whole day: the free plan allows 750 running hours a month across
+both services, and going over suspends both until the next month.
 
 For a service that never sleeps, change its `plan` in `render.yaml` to a paid one (the comment at
 the top of that file names it) and

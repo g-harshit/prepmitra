@@ -5,6 +5,10 @@ import type { NextConfig } from "next";
 const apiUrl = process.env.API_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
+  env: {
+    // Lets the browser ask a sleeping API to wake at its own address (see api-client).
+    NEXT_PUBLIC_API_WAKE_URL: `${apiUrl}/health`,
+  },
   cacheComponents: true,
   partialPrefetching: true,
   transpilePackages: ["@prepmitra/api-client"],
