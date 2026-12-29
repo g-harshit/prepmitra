@@ -86,7 +86,13 @@ What the code does about it:
 - While a request waits, the page says the server is starting and repeats the request every
   three seconds, so nothing has to be clicked twice.
 
-Render's own delay before it starts a sleeping service cannot be shortened from here.
+Measured again the same night with both asleep, after these changes: Render started both
+services 4 seconds after the click, the API's start took 12 seconds (it had taken 42 and 50), and
+the click was answered after 18.5 seconds.
+
+Render's own delay before it starts a sleeping service cannot be shortened from here, and it
+varies: 4 seconds on that run, 24 and 58 on the one before. On a slow run the wait is still close
+to a minute.
 
 ### Keeping it awake
 
