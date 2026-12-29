@@ -12,6 +12,7 @@ Order of work for one mock:
 from __future__ import annotations
 
 import logging
+from functools import partial
 
 from prepmitra_ai import AIError, TagChoice
 from sqlalchemy import select
@@ -41,7 +42,14 @@ from ..parsing.ticks import match_annotations
 from ..pdf.reader import PdfContent, PdfError, read_pdf, render_page_png
 from ..reports import build_results, score_mock
 from ..scoring import WRONG
-from .context import PipelineContext, StageFailure, add_note, chunks, question_input
+from .context import (
+    PipelineContext,
+    StageFailure,
+    add_note,
+    ask_together,
+    chunks,
+    question_input,
+)
 
 # Below this many questions the paper is treated as unreadable.
 MIN_QUESTIONS = 5
@@ -428,14 +436,19 @@ def _generate_key(ctx: PipelineContext, mock: Mock, questions: list[Question]) -
     """Answer each question in two independent runs. Agreement means high confidence."""
     assert ctx.ai is not None
     exam = mock.exam_paper.exam_name
+    batches = chunks(questions, KEY_BATCH)
+    # Two requests for each batch, all of them asked a few at a time.
+    calls = [
+        partial(ctx.ai.answer_questions, exam, [question_input(q) for q in batch])
+        for batch in batches
+        for _ in range(2)
+    ]
+    answers = dict(ask_together(calls, ctx.settings.ai_parallel_calls))
     generated = 0
-    for batch in chunks(questions, KEY_BATCH):
-        inputs = [question_input(q) for q in batch]
+    for position, batch in enumerate(batches):
         runs: list[dict[int, tuple[str, str]]] = []
-        for _ in range(2):
-            try:
-                result = ctx.ai.answer_questions(exam, inputs)
-            except AIError:
+        for result in (answers[2 * position], answers[2 * position + 1]):
+            if isinstance(result, AIError):
                 continue
             ctx.log_usage(mock.id, result.usage)
             runs.append({a.number: (a.correct, a.reason) for a in result.data})
@@ -491,16 +504,23 @@ def run_tag(ctx: PipelineContext, mock: Mock) -> None:
     ]
     mock.notes = [n for n in (mock.notes or []) if not n.endswith(NOT_TAGGED_NOTE)]
     untagged = 0
-    for batch in chunks(questions, TAG_BATCH):
-        try:
-            result = ctx.ai.tag_questions(
-                mock.exam_paper.exam_name,
-                [question_input(q) for q in batch],
-                subtopic_choices,
-                type_choices,
-            )
-        except AIError as exc:
-            log.warning("Tagging %d questions of mock %s failed: %s", len(batch), mock.id, exc)
+    batches = chunks(questions, TAG_BATCH)
+    exam = mock.exam_paper.exam_name
+    calls = [
+        partial(
+            ctx.ai.tag_questions,
+            exam,
+            [question_input(q) for q in batch],
+            subtopic_choices,
+            type_choices,
+        )
+        for batch in batches
+    ]
+    results = dict(ask_together(calls, ctx.settings.ai_parallel_calls))
+    for position, batch in enumerate(batches):
+        result = results[position]
+        if isinstance(result, AIError):
+            log.warning("Tagging %d questions of mock %s failed: %s", len(batch), mock.id, result)
             untagged += len(batch)
             continue
         ctx.log_usage(mock.id, result.usage)
@@ -544,11 +564,12 @@ def run_explain(ctx: PipelineContext, mock: Mock) -> None:
     """
     if ctx.ai is None:
         return
-    from ..services import ensure_explanation  # avoids an import cycle
+    from ..services import store_explanation  # avoids an import cycle
 
     user = ctx.session.get(User, mock.user_id)
     language = user.explanation_language if user else "english"
     results = {r.number: r for r in build_results(mock)}
+    wanted: list[tuple[Question, str]] = []
     for question in mock.questions:
         result = results.get(question.number)
         if result is None or result.correct is None:
@@ -559,12 +580,20 @@ def run_explain(ctx: PipelineContext, mock: Mock) -> None:
             e.language == language and e.correct_option == result.correct
             for e in question.explanations
         )
-        if already:
+        if not already:
+            wanted.append((question, result.correct))
+
+    exam = mock.exam_paper.exam_name
+    calls = [
+        partial(ctx.ai.explain, exam, question_input(question), correct, language)  # type: ignore[arg-type]
+        for question, correct in wanted
+    ]
+    # Each explanation is saved as soon as it is back, so the report fills in as they arrive.
+    for position, written in ask_together(calls, ctx.settings.ai_parallel_calls):
+        if isinstance(written, AIError):
             continue
-        try:
-            ensure_explanation(ctx, mock, question, language)
-        except AIError:
-            continue
+        question, correct = wanted[position]
+        store_explanation(ctx, mock, question, language, correct, written)
         ctx.session.commit()
 
 

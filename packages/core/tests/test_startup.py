@@ -83,3 +83,42 @@ def test_storage_and_ai_clients_are_not_built_at_start():
     assert ai._made_client is None
     given = object()
     assert OpenAIProvider("key", "some-model", client=given)._client is given
+
+
+def test_ai_requests_run_a_few_at_a_time_and_keep_their_places():
+    import threading
+    import time
+
+    from prepmitra_ai import AIError
+    from prepmitra_core.pipeline.context import ask_together
+
+    running = 0
+    most = 0
+    lock = threading.Lock()
+
+    def call(number: int) -> int:
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        if number == 3:
+            raise AIError("no answer")
+        return number * 10
+
+    calls = [lambda n=n: call(n) for n in range(8)]
+    started = time.monotonic()
+    answers = dict(ask_together(calls, workers=4))
+    took = time.monotonic() - started
+
+    assert most == 4, "four at a time, never more"
+    assert took < 0.05 * 8 * 0.75, "faster than one after another"
+    assert isinstance(answers.pop(3), AIError), "a failed request is handed back, not raised"
+    assert answers == {n: n * 10 for n in range(8) if n != 3}
+
+    # One at a time when asked to, in order.
+    most = 0
+    assert [p for p, _ in ask_together(calls, workers=1)] == list(range(8))
+    assert most == 1

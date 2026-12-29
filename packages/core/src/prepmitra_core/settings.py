@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-6.1-terra"
     openai_vision_model: str = ""
     openai_image_detail: str = "high"
+    # How many AI requests run at the same time for one mock. Each is mostly waiting
+    # for an answer, so a few at once shortens the wait without a bigger machine.
+    ai_parallel_calls: int = 4
+
     # Optional prices in USD per million tokens, used only to estimate cost in the usage log.
     ai_input_price_per_million: float = 0.0
     ai_output_price_per_million: float = 0.0

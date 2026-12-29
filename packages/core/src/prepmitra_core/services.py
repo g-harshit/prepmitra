@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from prepmitra_ai import AIError
+from prepmitra_ai import AIError, AIResult
+from prepmitra_ai import Explanation as ExplanationBody
 from sqlalchemy.orm import Session
 
 from .models import Explanation, Mock, PracticeQuestion, Question
@@ -11,6 +12,32 @@ from .storage import Storage, mock_prefix
 
 PRACTICE_COUNT = 3
 LANGUAGE_NAMES = {"en": "English", "hi": "Hindi"}
+
+
+def store_explanation(
+    ctx: PipelineContext,
+    mock: Mock,
+    question: Question,
+    language: str,
+    correct_option: str,
+    result: AIResult[ExplanationBody],
+) -> Explanation:
+    """Save an explanation the AI wrote, in place of any older one in that language."""
+    for existing in question.explanations:
+        if existing.language == language:
+            ctx.session.delete(existing)
+            ctx.session.flush()
+    ctx.log_usage(mock.id, result.usage)
+    explanation = Explanation(
+        question_id=question.id,
+        language=language,
+        correct_option=correct_option,
+        body=result.data.model_dump(),
+        prompt_version=result.usage.prompt_version,
+    )
+    ctx.session.add(explanation)
+    ctx.session.flush()
+    return explanation
 
 
 def ensure_explanation(
@@ -25,11 +52,8 @@ def ensure_explanation(
     if key is None or key.correct_option is None:
         raise AIError("This question has no answer in the key yet, so it cannot be explained.")
     for existing in question.explanations:
-        if existing.language == language:
-            if existing.correct_option == key.correct_option:
-                return existing
-            ctx.session.delete(existing)
-            ctx.session.flush()
+        if existing.language == language and existing.correct_option == key.correct_option:
+            return existing
     if ctx.ai is None:
         raise AIError("Explanations need AI, which is switched off.")
     result = ctx.ai.explain(
@@ -38,17 +62,7 @@ def ensure_explanation(
         key.correct_option,
         language,  # type: ignore[arg-type]
     )
-    ctx.log_usage(mock.id, result.usage)
-    explanation = Explanation(
-        question_id=question.id,
-        language=language,
-        correct_option=key.correct_option,
-        body=result.data.model_dump(),
-        prompt_version=result.usage.prompt_version,
-    )
-    ctx.session.add(explanation)
-    ctx.session.flush()
-    return explanation
+    return store_explanation(ctx, mock, question, language, key.correct_option, result)
 
 
 def generate_practice(

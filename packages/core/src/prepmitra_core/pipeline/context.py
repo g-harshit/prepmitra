@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
-from prepmitra_ai import AIProvider, AIUsage, QuestionInput
+from prepmitra_ai import AIError, AIProvider, AIUsage, QuestionInput
 from sqlalchemy.orm import Session
 
 from ..models import AICall, Mock, Question
@@ -68,6 +70,35 @@ def question_input(question: Question) -> QuestionInput:
         for key, value in sorted((question.options or {}).items())
     }
     return QuestionInput(number=question.number, text=text, options=options)
+
+
+def ask_together[T](
+    calls: list[Callable[[], T]], workers: int
+) -> Iterator[tuple[int, T | AIError]]:
+    """Make AI requests a few at a time. Yields each one's position and its answer,
+    or the AIError it ended with, as soon as it is back.
+
+    Only the requests themselves run on other threads. Build what they need before
+    calling this and store what they return in the loop that reads it, because a
+    database session must stay on one thread.
+    """
+    if workers <= 1 or len(calls) <= 1:
+        for position, call in enumerate(calls):
+            try:
+                yield position, call()
+            except AIError as exc:
+                yield position, exc
+        return
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ai")
+    try:
+        waiting = {pool.submit(call): position for position, call in enumerate(calls)}
+        for done in as_completed(waiting):
+            try:
+                yield waiting[done], done.result()
+            except AIError as exc:
+                yield waiting[done], exc
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
 
 
 def chunks(items: list, size: int) -> list[list]:
