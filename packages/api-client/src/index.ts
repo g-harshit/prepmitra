@@ -22,6 +22,9 @@ export type ResponseIn = Schemas["ResponseIn"];
 export type Explanation = Schemas["ExplanationOut"];
 export type PracticeQuestion = Schemas["PracticeQuestionOut"];
 export type PracticeAttemptResult = Schemas["PracticeAttemptOut"];
+export type PracticeSet = Schemas["PracticeSetOut"];
+export type PracticeSetSummary = Schemas["PracticeSetSummary"];
+export type PracticeItem = Schemas["PracticeItemOut"];
 
 export type OptionKey = "a" | "b" | "c" | "d";
 export type FileKind = "paper" | "answer_key" | "response_sheet";
@@ -246,6 +249,21 @@ export function createClient(options: ClientOptions = {}) {
       request<PracticeAttemptResult>("POST", `/practice/${practiceId}/attempts`, { chosen_option: option }),
     sendFeedback: (questionId: string, kind: string, note: string) =>
       request<unknown>("POST", "/feedback", { question_id: questionId, kind, note }),
+
+    // Practice tests
+    createPracticeSet: (input: { mock_id?: string; exam_paper_id?: string; subtopics?: string[]; size?: number }) =>
+      request<PracticeSet>("POST", "/practice-sets", input),
+    practiceSets: (mockId?: string) =>
+      request<PracticeSetSummary[]>("GET", `/practice-sets${mockId ? `?mock_id=${mockId}` : ""}`),
+    practiceSet: (id: string) => request<PracticeSet>("GET", `/practice-sets/${id}`),
+    savePracticeAnswer: (setId: string, itemId: string, option: OptionKey | null) =>
+      request<PracticeSet>("PUT", `/practice-sets/${setId}/answers`, {
+        answers: [{ item_id: itemId, chosen_option: option }],
+      }),
+    finishPracticeSet: (id: string) => request<PracticeSet>("POST", `/practice-sets/${id}/finish`),
+    reportPracticeItem: (setId: string, itemId: string, note: string) =>
+      request<unknown>("POST", `/practice-sets/${setId}/items/${itemId}/report`, { note }),
+    deletePracticeSet: (id: string) => request<void>("DELETE", `/practice-sets/${id}`),
   };
 }
 

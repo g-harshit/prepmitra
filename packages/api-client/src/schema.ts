@@ -420,6 +420,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/practice-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Practice Sets */
+        get: operations["list_practice_sets_v1_practice_sets_get"];
+        put?: never;
+        /**
+         * Create Practice Set
+         * @description Make a practice test. It is ready at once when the question bank has enough
+         *     questions. Otherwise the worker writes the missing ones and the test follows.
+         */
+        post: operations["create_practice_set_v1_practice_sets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/practice-sets/{set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Practice Set */
+        get: operations["read_practice_set_v1_practice_sets__set_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Practice Set */
+        delete: operations["delete_practice_set_v1_practice_sets__set_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/practice-sets/{set_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Answers
+         * @description Save the answers chosen so far. Answers cannot change once the test is finished.
+         */
+        put: operations["save_answers_v1_practice_sets__set_id__answers_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/practice-sets/{set_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Practice Set
+         * @description Score the test and show the answers and explanations.
+         */
+        post: operations["finish_practice_set_v1_practice_sets__set_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/practice-sets/{set_id}/items/{item_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Item
+         * @description Say that a question or its answer is wrong. It is then kept out of new tests.
+         */
+        post: operations["report_item_v1_practice_sets__set_id__items__item_id__report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/practice/{practice_id}/attempts": {
         parameters: {
             query?: never;
@@ -713,6 +813,21 @@ export interface components {
             /** Slug */
             slug: string;
         };
+        /** PracticeAnswerIn */
+        PracticeAnswerIn: {
+            /** Chosen Option */
+            chosen_option: ("a" | "b" | "c" | "d") | null;
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+        };
+        /** PracticeAnswersIn */
+        PracticeAnswersIn: {
+            /** Answers */
+            answers: components["schemas"]["PracticeAnswerIn"][];
+        };
         /** PracticeAttemptIn */
         PracticeAttemptIn: {
             /**
@@ -729,6 +844,46 @@ export interface components {
             correct_option: string;
             /** Explanation */
             explanation: string;
+        };
+        /** PracticeItemOut */
+        PracticeItemOut: {
+            /** Chosen Option */
+            chosen_option: string | null;
+            /** Correct Option */
+            correct_option: string | null;
+            explanation: components["schemas"]["ExplanationOut"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Options */
+            options: {
+                [key: string]: string;
+            };
+            /** Position */
+            position: number;
+            /** Reported */
+            reported: boolean;
+            /** Subtopic */
+            subtopic: string;
+            /** Text */
+            text: string;
+            /** Topic */
+            topic: string;
+        };
+        /** PracticePlanRow */
+        PracticePlanRow: {
+            /** Count */
+            count: number;
+            /** Level */
+            level: string;
+            /** Subtopic */
+            subtopic: string;
+            /** Subtopic Slug */
+            subtopic_slug: string;
+            /** Topic */
+            topic: string;
         };
         /** PracticeQuestionOut */
         PracticeQuestionOut: {
@@ -749,6 +904,120 @@ export interface components {
             };
             /** Text */
             text: string;
+        };
+        /** PracticeReportIn */
+        PracticeReportIn: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** PracticeSetCreate */
+        PracticeSetCreate: {
+            /** Exam Paper Id */
+            exam_paper_id?: string | null;
+            /** Mock Id */
+            mock_id?: string | null;
+            /**
+             * Size
+             * @default 15
+             */
+            size: number;
+            /** Subtopics */
+            subtopics?: string[] | null;
+        };
+        /** PracticeSetOut */
+        PracticeSetOut: {
+            /** Correct */
+            correct: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Exam Name */
+            exam_name: string;
+            /** Failure Reason */
+            failure_reason: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["PracticeItemOut"][];
+            /** Max Score */
+            max_score: number | null;
+            /** Mock Id */
+            mock_id: string | null;
+            /** Notes */
+            notes: string[];
+            /** Paper Name */
+            paper_name: string;
+            /** Plan */
+            plan: components["schemas"]["PracticePlanRow"][];
+            /** Questions */
+            questions: number;
+            /** Score */
+            score: number | null;
+            /** Size */
+            size: number;
+            /** Skipped */
+            skipped: number | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /** Wrong */
+            wrong: number | null;
+        };
+        /** PracticeSetSummary */
+        PracticeSetSummary: {
+            /** Correct */
+            correct: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Exam Name */
+            exam_name: string;
+            /** Failure Reason */
+            failure_reason: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Max Score */
+            max_score: number | null;
+            /** Mock Id */
+            mock_id: string | null;
+            /** Notes */
+            notes: string[];
+            /** Paper Name */
+            paper_name: string;
+            /** Plan */
+            plan: components["schemas"]["PracticePlanRow"][];
+            /** Questions */
+            questions: number;
+            /** Score */
+            score: number | null;
+            /** Size */
+            size: number;
+            /** Skipped */
+            skipped: number | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /** Wrong */
+            wrong: number | null;
         };
         /** PublicConfig */
         PublicConfig: {
@@ -1692,6 +1961,234 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MockOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_practice_sets_v1_practice_sets_get: {
+        parameters: {
+            query?: {
+                mock_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSetSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_practice_set_v1_practice_sets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeSetCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_practice_set_v1_practice_sets__set_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_practice_set_v1_practice_sets__set_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_answers_v1_practice_sets__set_id__answers_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeAnswersIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_practice_set_v1_practice_sets__set_id__finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PracticeSetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_item_v1_practice_sets__set_id__items__item_id__report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PracticeReportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */

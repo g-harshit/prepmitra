@@ -3,6 +3,7 @@
 import type { ExplanationLanguage, GroupRow, Mock, Question, Report } from "@prepmitra/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { PracticePanel } from "@/components/practice-panel";
 import { QuestionReview } from "@/components/question-review";
 import { useSession } from "@/components/session";
 import { ErrorNotice, MarksBar, Notes } from "@/components/ui";
@@ -434,6 +435,8 @@ export function ReportView({ mock, onMockChange }: { mock: Mock; onMockChange: (
             analysisMissing
           )}
           {report.tagged && report.untagged > 0 && analysisMissing}
+
+          {report.tagged && <PracticePanel mock={mock} aiEnabled={config.ai_enabled} />}
 
           {report.guesses.guesses > 0 && (
             <div className="flex flex-col gap-1">

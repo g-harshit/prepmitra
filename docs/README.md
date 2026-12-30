@@ -4,6 +4,7 @@
 - [TRD: Mock test analyzer](https://claude.ai/artifact/A3DCB515P9Q2MEMF1KiU6v)
 
 - [Hosting on Render, Aiven and Cloudflare R2](deploy.md)
+- [Practice tests and the question bank](practice-tests.md): the second feature, not in the PRD or TRD
 
 ## Where the code differs from the TRD
 

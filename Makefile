@@ -3,7 +3,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose -f infra/docker-compose.yml
 
-.PHONY: help install db-up db-down migrate seed setup api worker web dev test lint api-client sample
+.PHONY: help install db-up db-down migrate seed setup api worker web dev test lint api-client sample bank
 
 help: ## List the commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  %-12s %s\n", $$1, $$2}'
@@ -53,3 +53,6 @@ api-client: ## Regenerate the TypeScript API types after changing an endpoint
 
 sample: ## Write sample PDFs (paper, marked paper, key, response sheet) to .data/samples
 	uv run python -m prepmitra_core.devtools.sample_pdfs .data/samples
+
+bank: ## Write practice questions into the bank: make bank EXAM=upsc-cse-prelims-gs1 TOPIC=geography
+	uv run python -m prepmitra_core.devtools.fill_bank --exam $(EXAM) $(if $(TOPIC),--topic $(TOPIC),)

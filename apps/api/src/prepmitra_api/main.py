@@ -18,7 +18,7 @@ from prepmitra_core.startup import prepare_database
 from prepmitra_core.storage import LocalStorage, Storage, build_storage, check_storage
 
 from . import keep_awake
-from .routers import auth, exams, learning, local_storage, mocks
+from .routers import auth, exams, learning, local_storage, mocks, practice_sets
 
 log = logging.getLogger("prepmitra.api")
 
@@ -131,7 +131,7 @@ def create_app(
         allow_headers=["Content-Type"],
     )
 
-    for module in (auth, exams, mocks, learning):
+    for module in (auth, exams, mocks, learning, practice_sets):
         app.include_router(module.router, prefix="/v1")
     if isinstance(app.state.storage, LocalStorage):
         app.include_router(local_storage.router, prefix="/v1")

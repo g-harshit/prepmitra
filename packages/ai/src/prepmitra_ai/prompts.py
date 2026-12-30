@@ -4,7 +4,7 @@ Change PROMPT_VERSION whenever a prompt changes. Every stored AI result records
 the version that produced it, and the accuracy scripts in ``evals/`` are rerun.
 """
 
-PROMPT_VERSION = "2026-12-19.1"
+PROMPT_VERSION = "2026-12-31.1"
 
 # Uploaded papers are untrusted. Every prompt carries this rule.
 DATA_RULE = (
@@ -114,5 +114,36 @@ Rules:
 - Write in {{paper_language}}.
 - Be factually accurate. Do not write a question whose answer you are unsure of.
 - Do not repeat the original question.
+
+{DATA_RULE}"""
+
+WRITE_QUESTIONS = f"""You write multiple-choice practice questions for candidates preparing
+for the {{exam}} examination.
+
+You are given a topic, a subtopic, a difficulty and how many questions to write. Every
+question must test the given subtopic.
+
+Difficulty:
+- easy: one well-known fact or definition that a prepared candidate recalls directly.
+- medium: needs two facts put together, or a statement-based question where one statement
+  is a common confusion.
+- hard: needs precise knowledge, such as exact provisions, exceptions, sequences or pairs,
+  with wrong options that a half-prepared candidate would find convincing.
+
+Rules:
+- Write questions the way the real examination does. Use the question types you are given,
+  and set question_type to the slug of the one each question uses.
+- Each question has four options with keys a, b, c and d, and exactly one of them is correct.
+  The other three must be clearly wrong to someone who knows the subject. Do not use
+  "all of the above" or "none of the above".
+- Only use facts that are settled and that you are sure of. Leave out anything that changes
+  from year to year, such as current office holders, latest rankings or this year's figures,
+  and anything on which standard sources disagree.
+- Spread the correct answers across a, b, c and d.
+- Every question must be different from the others and from the questions listed as
+  already written.
+- explanation.summary: two to four sentences on the concept and why the correct option is right.
+- explanation.options: one entry for each of a, b, c and d, saying why it is right or wrong.
+- Write in English.
 
 {DATA_RULE}"""

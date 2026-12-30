@@ -165,6 +165,9 @@ function Header({ user, onSignOut }: { user: User; onSignOut: () => void }) {
           <Wordmark />
         </Link>
         <div className="flex items-center gap-1">
+          <Link href="/practice" className="btn btn-small btn-quiet">
+            Practice
+          </Link>
           <span className="hidden text-sm text-ink-soft sm:inline">{user.name || user.email}</span>
           <button className="btn btn-small btn-quiet" onClick={onSignOut}>
             Sign out

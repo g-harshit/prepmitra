@@ -13,6 +13,8 @@ from . import prompts
 from .schemas import (
     AIResult,
     AIUsage,
+    BankDraft,
+    Difficulty,
     Explanation,
     ExplanationLanguage,
     ExtractedQuestion,
@@ -156,3 +158,46 @@ class FakeProvider:
             for key in others
         ]
         return self._result("practice_questions", items)
+
+    def write_questions(
+        self,
+        exam: str,
+        topic: str,
+        subtopic: str,
+        difficulty: Difficulty,
+        question_types: list[TagChoice],
+        count: int,
+        already_written: list[str],
+    ) -> AIResult[list[BankDraft]]:
+        drafts = []
+        for offset in range(count):
+            number = len(already_written) + offset + 1
+            text = f"Placeholder {difficulty} question {number} on {subtopic} ({exam})."
+            # The offline answer_questions picks its answer from the text the same way,
+            # so the check agrees. Every fifth question is given a different answer,
+            # which is how a question that fails its check is tried out.
+            agreed = _pick(text, 4)
+            correct = KEYS[agreed if number % 5 else (agreed + 1) % 4]
+            drafts.append(
+                BankDraft(
+                    question_type=question_types[0].slug if question_types else "direct",
+                    text=text,
+                    options=[
+                        OptionText(key=k, text=f"Option {k.upper()} for question {number}")  # type: ignore[arg-type]
+                        for k in KEYS
+                    ],
+                    correct=correct,  # type: ignore[arg-type]
+                    explanation=Explanation(
+                        summary="Placeholder explanation from the offline provider.",
+                        options=[
+                            OptionExplanation(
+                                key=k,  # type: ignore[arg-type]
+                                is_correct=k == correct,
+                                reason="Placeholder reason from the offline provider.",
+                            )
+                            for k in KEYS
+                        ],
+                    ),
+                )
+            )
+        return self._result("write_questions", drafts)

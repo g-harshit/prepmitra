@@ -10,6 +10,8 @@ from typing import Protocol
 
 from .schemas import (
     AIResult,
+    BankDraft,
+    Difficulty,
     Explanation,
     ExplanationLanguage,
     ExtractedQuestion,
@@ -77,4 +79,17 @@ class AIProvider(Protocol):
         count: int,
     ) -> AIResult[list[PracticeQuestion]]:
         """Write new questions on the concepts in the question's other options."""
+        ...
+
+    def write_questions(
+        self,
+        exam: str,
+        topic: str,
+        subtopic: str,
+        difficulty: Difficulty,
+        question_types: list[TagChoice],
+        count: int,
+        already_written: list[str],
+    ) -> AIResult[list[BankDraft]]:
+        """Write new questions on one subtopic for the shared question bank."""
         ...

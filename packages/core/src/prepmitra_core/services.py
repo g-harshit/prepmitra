@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from prepmitra_ai import AIError, AIResult
 from prepmitra_ai import Explanation as ExplanationBody
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from .models import Explanation, Mock, PracticeQuestion, Question
+from .models import Explanation, Mock, PracticeQuestion, PracticeSet, Question
 from .pipeline.context import PipelineContext, paper_language, question_input
 from .storage import Storage, mock_prefix
 
@@ -104,5 +105,7 @@ def generate_practice(
 def delete_mock(session: Session, storage: Storage, mock: Mock) -> None:
     """Remove a mock's stored files and every database row that belongs to it."""
     storage.delete_prefix(mock_prefix(mock.user_id, mock.id))
+    # Practice tests made from the mock are the user's own work and stay.
+    session.execute(update(PracticeSet).where(PracticeSet.mock_id == mock.id).values(mock_id=None))
     session.delete(mock)
     session.flush()

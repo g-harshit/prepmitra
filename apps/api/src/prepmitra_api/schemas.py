@@ -222,3 +222,74 @@ class FeedbackIn(BaseModel):
     question_id: uuid.UUID
     kind: Literal["wrong_key", "wrong_explanation", "bad_practice_question", "other"]
     note: str = Field(default="", max_length=2000)
+
+
+# ---------- practice tests ----------
+
+
+class PracticeSetCreate(BaseModel):
+    # Make the test from this mock's weak subtopics, or give the exam and subtopics.
+    mock_id: uuid.UUID | None = None
+    exam_paper_id: uuid.UUID | None = None
+    subtopics: list[str] | None = Field(default=None, max_length=10)
+    size: int = Field(default=15, ge=5, le=30)
+
+
+class PracticePlanRow(BaseModel):
+    subtopic_slug: str
+    topic: str
+    subtopic: str
+    count: int
+    level: str
+
+
+class PracticeItemOut(BaseModel):
+    id: uuid.UUID
+    position: int
+    topic: str
+    subtopic: str
+    text: str
+    options: dict[str, str]
+    chosen_option: str | None
+    # Sent only once the test is finished.
+    correct_option: str | None
+    explanation: ExplanationOut | None
+    reported: bool
+
+
+class PracticeSetSummary(BaseModel):
+    id: uuid.UUID
+    title: str
+    status: str
+    exam_name: str
+    paper_name: str
+    mock_id: uuid.UUID | None
+    size: int
+    questions: int
+    plan: list[PracticePlanRow]
+    notes: list[str]
+    failure_reason: str | None
+    correct: int | None
+    wrong: int | None
+    skipped: int | None
+    score: float | None
+    max_score: float | None
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class PracticeSetOut(PracticeSetSummary):
+    items: list[PracticeItemOut]
+
+
+class PracticeAnswerIn(BaseModel):
+    item_id: uuid.UUID
+    chosen_option: OptionKey | None
+
+
+class PracticeAnswersIn(BaseModel):
+    answers: list[PracticeAnswerIn]
+
+
+class PracticeReportIn(BaseModel):
+    note: str = Field(default="", max_length=2000)

@@ -9,9 +9,9 @@ from prepmitra_ai import AIProvider
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import jobs
+from .. import jobs, practice
 from ..db import new_session
-from ..models import Job, Mock
+from ..models import Job, Mock, PracticeSet
 from ..settings import Settings
 from ..storage import Storage
 from . import stages
@@ -82,6 +82,38 @@ def _fail(session: Session, job: Job, error: str, retry: bool) -> None:
         session.commit()
 
 
+def run_practice_set(
+    session: Session,
+    practice_set: PracticeSet,
+    storage: Storage,
+    ai: AIProvider | None,
+    settings: Settings,
+) -> None:
+    """Prepare one claimed practice test. A failure puts it back to be tried again,
+    up to the limit that ``claim_preparing`` keeps."""
+    set_id = practice_set.id
+    started = time.monotonic()
+    ctx = PipelineContext(session=session, storage=storage, ai=ai, settings=settings)
+    try:
+        practice.prepare_set(ctx, practice_set)
+        session.commit()
+    except Exception:
+        log.exception("Preparing practice test %s failed", set_id)
+        session.rollback()
+        again = session.get(PracticeSet, set_id)
+        if again is not None:
+            again.status = practice.PREPARING
+            session.commit()
+        return
+    log.info(
+        "Practice test %s ended as %s with %d questions after %.1f s.",
+        set_id,
+        practice_set.status,
+        len(practice_set.items),
+        time.monotonic() - started,
+    )
+
+
 INTERRUPTED = "The server stopped while it was working on this mock, more than once. Try again."
 
 
@@ -112,8 +144,9 @@ def recover_interrupted() -> int:
             if mock is not None and job.kind in BLOCKING:
                 mock.status = "failed"
                 mock.failure_reason = INTERRUPTED
+        waiting_again = practice.requeue_interrupted(session)
         session.commit()
-        return len(orphans)
+        return len(orphans) + waiting_again
     finally:
         session.close()
 
@@ -128,7 +161,14 @@ def run_pending(
         try:
             job = jobs.claim_next(session)
             if job is None:
-                return count
+                # Mocks first. A practice test waits for the worker only when the
+                # question bank is short of questions for it.
+                practice_set = practice.claim_preparing(session)
+                if practice_set is None:
+                    return count
+                run_practice_set(session, practice_set, storage, ai, settings)
+                count += 1
+                continue
             started = time.monotonic()
             log.info(
                 "Job %s for mock %s started (attempt %d).", job.kind, job.mock_id, job.attempts

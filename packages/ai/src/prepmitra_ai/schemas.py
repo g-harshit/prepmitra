@@ -118,6 +118,23 @@ class PracticeQuestions(BaseModel):
     questions: list[PracticeQuestion]
 
 
+Difficulty = Literal["easy", "medium", "hard"]
+
+
+class BankDraft(BaseModel):
+    """A new question written for the shared question bank."""
+
+    question_type: str
+    text: str
+    options: list[OptionText]
+    correct: OptionKey
+    explanation: Explanation
+
+
+class BankDrafts(BaseModel):
+    questions: list[BankDraft]
+
+
 def tag_answers_schema(subtopics: list[str], question_types: list[str]) -> type[BaseModel]:
     """Build a TagAnswers schema whose tag fields only accept the given slugs.
 

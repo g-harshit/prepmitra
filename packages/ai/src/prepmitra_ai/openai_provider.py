@@ -17,6 +17,9 @@ from .schemas import (
     AIError,
     AIResult,
     AIUsage,
+    BankDraft,
+    BankDrafts,
+    Difficulty,
     Explanation,
     ExplanationLanguage,
     ExtractedQuestion,
@@ -251,5 +254,32 @@ class OpenAIProvider:
         body = f"{format_questions([question])}\n\nCorrect option: ({correct_option})"
         result = self._call(
             "practice_questions", system, [_text(body)], PracticeQuestions, self._model
+        )
+        return self._with(result, result.data.questions[:count])
+
+    def write_questions(
+        self,
+        exam: str,
+        topic: str,
+        subtopic: str,
+        difficulty: Difficulty,
+        question_types: list[TagChoice],
+        count: int,
+        already_written: list[str],
+    ) -> AIResult[list[BankDraft]]:
+        type_lines = "\n".join(f"- {t.slug}: {t.name}. {t.description}" for t in question_types)
+        body = (
+            f"Topic: {topic}\nSubtopic: {subtopic}\nDifficulty: {difficulty}\n"
+            f"Questions to write: {count}\n\nQuestion types:\n{type_lines}"
+        )
+        if already_written:
+            listed = "\n".join(f"- {text[:200]}" for text in already_written[:40])
+            body += f"\n\nAlready written, do not repeat:\n{listed}"
+        result = self._call(
+            "write_questions",
+            prompts.WRITE_QUESTIONS.format(exam=exam),
+            [_text(body)],
+            BankDrafts,
+            self._model,
         )
         return self._with(result, result.data.questions[:count])

@@ -307,6 +307,114 @@ class Feedback(Base):
     created_at: Mapped[datetime] = _created()
 
 
+# ---------- question bank and practice tests ----------
+
+
+class BankQuestion(Base):
+    """A practice question shared by every user. It is not tied to a mock or a person.
+
+    It is filed under a subtopic slug. Exams whose topic trees share that slug share
+    the question, so one bank serves all of them.
+    """
+
+    __tablename__ = "bank_questions"
+
+    id: Mapped[uuid.UUID] = _pk()
+    topic_slug: Mapped[str] = mapped_column(String(100))
+    subtopic_slug: Mapped[str] = mapped_column(String(100), index=True)
+    # The paper it was written for, which sets its style.
+    exam_slug: Mapped[str] = mapped_column(String(100))
+    question_type: Mapped[str] = mapped_column(String(100), default="")
+    # easy, medium or hard, as asked for when it was written.
+    difficulty: Mapped[str] = mapped_column(String(8))
+    text: Mapped[str] = mapped_column(Text)
+    options: Mapped[dict[str, str]] = mapped_column(JSON)
+    correct_option: Mapped[str] = mapped_column(String(1))
+    # {"summary": "...", "options": [{"key": "a", "is_correct": true, "reason": "..."}]}
+    explanation: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # active: may be served. held: failed its check or was reported, never served.
+    status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    # Why it is held: the checker's different answer, or a user's report.
+    held_reason: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(16), default="ai")
+    # A hash of the wording, so the same question is not stored twice.
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True)
+    times_answered: Mapped[int] = mapped_column(Integer, default=0)
+    times_correct: Mapped[int] = mapped_column(Integer, default=0)
+    prompt_version: Mapped[str] = mapped_column(String(32), default="")
+    created_at: Mapped[datetime] = _created()
+
+
+class PracticeSet(Base):
+    """A short test for one user, made of bank questions on their weak subtopics."""
+
+    __tablename__ = "practice_sets"
+
+    id: Mapped[uuid.UUID] = _pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    exam_paper_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam_papers.id"))
+    # The mock whose report it was made from, if any.
+    mock_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("mocks.id", ondelete="SET NULL"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(200), default="")
+    # preparing (waiting for the worker), writing (the worker has it), ready,
+    # finished or failed
+    status: Mapped[str] = mapped_column(String(16), default="preparing", index=True)
+    size: Mapped[int] = mapped_column(Integer)
+    # [{"subtopic_slug", "topic_slug", "subtopic", "topic", "count", "level"}]
+    plan: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    notes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    correct: Mapped[int | None] = mapped_column(Integer)
+    wrong: Mapped[int | None] = mapped_column(Integer)
+    skipped: Mapped[int | None] = mapped_column(Integer)
+    score: Mapped[float | None] = mapped_column(Float)
+    max_score: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = _created()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    exam_paper: Mapped[ExamPaper] = relationship(lazy="joined")
+    items: Mapped[list[PracticeSetItem]] = relationship(
+        back_populates="practice_set",
+        cascade="all, delete-orphan",
+        order_by="PracticeSetItem.position",
+        lazy="selectin",
+    )
+
+
+class PracticeSetItem(Base):
+    __tablename__ = "practice_set_items"
+    __table_args__ = (UniqueConstraint("practice_set_id", "position"),)
+
+    id: Mapped[uuid.UUID] = _pk()
+    practice_set_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("practice_sets.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+    bank_question_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bank_questions.id"), index=True)
+    chosen_option: Mapped[str | None] = mapped_column(String(1))
+
+    practice_set: Mapped[PracticeSet] = relationship(back_populates="items")
+    bank_question: Mapped[BankQuestion] = relationship(lazy="selectin")
+
+
+class BankReport(Base):
+    """A user saying a bank question is wrong. One per user and question."""
+
+    __tablename__ = "bank_reports"
+    __table_args__ = (UniqueConstraint("bank_question_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = _pk()
+    bank_question_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("bank_questions.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = _created()
+
+
 # ---------- pipeline bookkeeping ----------
 
 
