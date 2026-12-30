@@ -6,7 +6,8 @@ import Link from "next/link";
 import Script from "next/script";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
-import { Bubble, type BubbleState, ErrorNotice, Wordmark } from "@/components/ui";
+import { Landing } from "@/components/landing";
+import { ErrorNotice, Wordmark } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 
 interface SessionValue {
@@ -56,59 +57,16 @@ function GoogleButton({ clientId, onCredential }: { clientId: string; onCredenti
   );
 }
 
-/* A marked answer sheet, drawn as an example of what the report reads from. */
-const EXAMPLE_ROWS: { number: number; chosen: string | null; correct: string }[] = [
-  { number: 41, chosen: "b", correct: "b" },
-  { number: 42, chosen: "a", correct: "c" },
-  { number: 43, chosen: "d", correct: "d" },
-  { number: 44, chosen: null, correct: "a" },
-  { number: 45, chosen: "c", correct: "b" },
-  { number: 46, chosen: "a", correct: "a" },
-  { number: 47, chosen: "d", correct: "d" },
-  { number: 48, chosen: "b", correct: "c" },
-];
-
-function ExampleSheet() {
-  function state(row: (typeof EXAMPLE_ROWS)[number], key: string): BubbleState {
-    if (row.chosen === key) return key === row.correct ? "right" : "wrong";
-    if (row.correct === key && row.chosen !== null) return "faint";
-    return "empty";
-  }
-  return (
-    <figure className="sheet w-full max-w-sm p-5">
-      <figcaption className="mb-4 flex items-baseline justify-between border-b border-print-line pb-3">
-        <span className="font-semibold">An example, after marking</span>
-        <span className="hint">Questions 41 to 48</span>
-      </figcaption>
-      <ul className="grid grid-cols-2 gap-x-6 gap-y-2">
-        {EXAMPLE_ROWS.map((row) => (
-          <li key={row.number} className="flex items-center gap-1.5">
-            <span className="numerals w-6 text-right text-sm text-ink-soft">{row.number}</span>
-            {["a", "b", "c", "d"].map((key) => (
-              <Bubble key={key} letter={key} size="sm" state={state(row, key)} />
-            ))}
-          </li>
-        ))}
-      </ul>
-      <dl className="mt-5 flex flex-col gap-2 border-t border-print-line pt-4 text-sm">
-        <div className="flex justify-between gap-4">
-          <dt>Polity, statement-based questions</dt>
-          <dd className="numerals text-wrong">−2.00</dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt>Environment, match the following</dt>
-          <dd className="numerals text-wrong">−0.67</dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt>Modern history</dt>
-          <dd className="numerals text-correct">4 of 4</dd>
-        </div>
-      </dl>
-    </figure>
-  );
-}
-
-function SignIn({ config, onSignedIn }: { config: PublicConfig; onSignedIn: (user: User) => void }) {
+/** The sign-in buttons, placed inside the landing page. */
+function SignInControls({
+  config,
+  problem,
+  onSignedIn,
+}: {
+  config: PublicConfig | null;
+  problem: string | null;
+  onSignedIn: (user: User) => void;
+}) {
   const [error, setError] = useState<string | null>(null);
 
   const withGoogle = useCallback(
@@ -118,43 +76,50 @@ function SignIn({ config, onSignedIn }: { config: PublicConfig; onSignedIn: (use
     [onSignedIn],
   );
 
+  if (problem) return <ErrorNotice message={problem} />;
+  // The page itself does not wait for the server. Only these buttons do.
+  if (!config) return <p className="hint">Getting sign-in ready…</p>;
   return (
-    <main className="mx-auto grid min-h-dvh w-full max-w-5xl items-center gap-10 px-5 py-10 md:grid-cols-[1.1fr_0.9fr]">
-      <div className="flex flex-col gap-6">
-        <Wordmark />
-        <h1 className="display text-[2.6rem] sm:text-[3.4rem]">See where your mock marks went.</h1>
-        <p className="max-w-[46ch] text-lg text-ink-soft">
-          Upload a mock paper as a PDF. PrepMitra reads your answers, scores them with negative marking, and
-          shows which topics and question types cost you the most.
-        </p>
-        <div className="flex flex-col items-start gap-3">
-          {config.google_client_id && <GoogleButton clientId={config.google_client_id} onCredential={withGoogle} />}
-          {config.dev_login && (
-            <>
-              <button
-                className={`btn ${config.google_client_id ? "" : "btn-primary"}`}
-                onClick={() => api.signInForDevelopment().then(onSignedIn, (e) => setError(errorMessage(e)))}
-              >
-                Continue as local developer
-              </button>
-              <p className="hint max-w-[46ch]">
-                This sign-in needs no password. It appears because AUTH_DEV_LOGIN is on, which is for your own
-                computer only.
-              </p>
-            </>
-          )}
-          {!config.google_client_id && !config.dev_login && (
-            <p className="hint">Sign-in is not set up on this server yet.</p>
-          )}
-          <ErrorNotice message={error} />
-        </div>
-        <p className="hint">You choose your exam after signing in. More exams are being added.</p>
-      </div>
-      <div className="flex justify-center md:justify-end">
-        <ExampleSheet />
-      </div>
-    </main>
+    <>
+      {config.google_client_id && <GoogleButton clientId={config.google_client_id} onCredential={withGoogle} />}
+      {config.dev_login && (
+        <>
+          <button
+            className={`btn ${config.google_client_id ? "" : "btn-primary"}`}
+            onClick={() => api.signInForDevelopment().then(onSignedIn, (e) => setError(errorMessage(e)))}
+          >
+            Continue as local developer
+          </button>
+          <p className="hint max-w-[46ch]">
+            This sign-in needs no password. It appears because AUTH_DEV_LOGIN is on, which is for your own
+            computer only.
+          </p>
+        </>
+      )}
+      {!config.google_client_id && !config.dev_login && (
+        <p className="hint">Sign-in is not set up on this server yet.</p>
+      )}
+      <ErrorNotice message={error} />
+      <p className="hint">Free while it is being tested. You choose your exam after signing in.</p>
+    </>
   );
+}
+
+/*
+ * Whether this browser has signed in before, kept so that a returning user is not
+ * shown the landing page while their session is being checked. layout.tsx reads the
+ * same key before the page is drawn and marks the document with the class below.
+ */
+const SIGNED_IN_KEY = "pm_signed_in";
+
+function rememberSignedIn(signedIn: boolean): void {
+  try {
+    if (signedIn) localStorage.setItem(SIGNED_IN_KEY, "1");
+    else localStorage.removeItem(SIGNED_IN_KEY);
+  } catch {
+    // Storage can be unavailable. The only cost is a glimpse of the landing page.
+  }
+  document.documentElement.classList.toggle("returning", signedIn);
 }
 
 function Header({ user, onSignOut }: { user: User; onSignOut: () => void }) {
@@ -197,12 +162,18 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
         setConfig(loadedConfig);
         try {
           const me = await api.me();
-          if (!cancelled) setUser(me);
+          if (cancelled) return;
+          rememberSignedIn(true);
+          setUser(me);
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 401)) throw e;
+          rememberSignedIn(false);
         }
       } catch (e) {
-        if (!cancelled) setError(`The server could not be reached. ${errorMessage(e)}`);
+        if (cancelled) return;
+        // Show the page with the error in it, but keep the memory of the sign-in.
+        document.documentElement.classList.remove("returning");
+        setError(`The server could not be reached. ${errorMessage(e)}`);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -213,19 +184,33 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  if (loading) return <p className="hint p-6">Loading…</p>;
-  if (error || !config) {
+  const signedIn = useCallback((me: User) => {
+    rememberSignedIn(true);
+    setUser(me);
+  }, []);
+
+  if (!user) {
+    // A visitor sees the page at once, even while the server is waking: only the
+    // sign-in buttons wait for it. A returning user sees "Loading" instead.
     return (
-      <main className="mx-auto max-w-md p-6">
-        <ErrorNotice message={error} />
-      </main>
+      <>
+        {loading && <p className="hint returning-only p-6">Loading…</p>}
+        <div className={loading ? "visitor-only" : ""}>
+          <Landing signIn={<SignInControls config={config} problem={error} onSignedIn={signedIn} />} />
+        </div>
+      </>
     );
   }
-  if (!user) return <SignIn config={config} onSignedIn={setUser} />;
+  if (!config) return null;
 
   return (
     <SessionContext.Provider value={{ user, config, setUser }}>
-      <Header user={user} onSignOut={() => api.signOut().then(() => setUser(null))} />
+      <Header user={user} onSignOut={() =>
+          api.signOut().then(() => {
+            rememberSignedIn(false);
+            setUser(null);
+          })
+        } />
       {config.ai_note && (
         <p className="border-b border-wrong/30 bg-wrong-pale px-4 py-2 text-center text-sm text-wrong">
           {config.ai_note}

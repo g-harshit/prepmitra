@@ -127,3 +127,15 @@ body {
     transform: translateX(260%);
   }
 }
+
+/* A visitor sees the landing page while the session is checked. Someone who has
+   signed in on this browser before sees "Loading" instead (see layout.tsx). */
+.returning-only {
+  display: none;
+}
+.returning .returning-only {
+  display: block;
+}
+.returning .visitor-only {
+  display: none;
+}
