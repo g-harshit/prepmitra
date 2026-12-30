@@ -32,7 +32,7 @@ def status(client, mock_id: str) -> dict:
     return client.get(f"/v1/mocks/{mock_id}").json()
 
 
-def finished_mock(harness, client) -> str:
+def finished_mock(harness, client, tagged: bool = True) -> str:
     """A mock taken all the way to its report, with topics tagged by the offline AI."""
     mock_id = create_and_start(client, {"paper": build_paper(with_answers=True, pen_marks=True)})
     harness.work()

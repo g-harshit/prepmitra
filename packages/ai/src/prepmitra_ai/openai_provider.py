@@ -17,6 +17,7 @@ from .schemas import (
     AIError,
     AIResult,
     AIUsage,
+    AnsweredQuestion,
     BankDraft,
     BankDrafts,
     Difficulty,
@@ -30,9 +31,13 @@ from .schemas import (
     MarkedAnswers,
     PracticeQuestion,
     PracticeQuestions,
+    QuestionBeliefs,
+    QuestionBeliefsList,
     QuestionInput,
     SheetAnswer,
     SheetAnswers,
+    StatementVerdict,
+    StatementVerdicts,
     TagAnswer,
     TagChoice,
     tag_answers_schema,
@@ -283,3 +288,35 @@ class OpenAIProvider:
             self._model,
         )
         return self._with(result, result.data.questions[:count])
+
+    def find_beliefs(
+        self, exam: str, questions: list[AnsweredQuestion]
+    ) -> AIResult[list[QuestionBeliefs]]:
+        body = "\n\n".join(
+            f"{format_questions([item.question])}\n"
+            f"Correct option: ({item.correct})\nThe candidate chose: ({item.chosen})"
+            for item in questions
+        )
+        result = self._call(
+            "find_beliefs",
+            prompts.FIND_BELIEFS.format(exam=exam),
+            [_text(body)],
+            QuestionBeliefsList,
+            self._model,
+        )
+        wanted = {item.question.number for item in questions}
+        return self._with(result, [q for q in result.data.questions if q.number in wanted])
+
+    def judge_statements(
+        self, exam: str, statements: list[tuple[int, str]]
+    ) -> AIResult[list[StatementVerdict]]:
+        body = "\n".join(f"{number}. {text}" for number, text in statements)
+        result = self._call(
+            "judge_statements",
+            prompts.JUDGE_STATEMENTS.format(exam=exam),
+            [_text(body)],
+            StatementVerdicts,
+            self._model,
+        )
+        wanted = {number for number, _ in statements}
+        return self._with(result, [v for v in result.data.verdicts if v.number in wanted])

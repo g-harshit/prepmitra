@@ -207,6 +207,9 @@ class Question(Base):
     practice_questions: Mapped[list[PracticeQuestion]] = relationship(
         back_populates="parent_question", cascade="all, delete-orphan"
     )
+    beliefs: Mapped[list[Belief]] = relationship(
+        back_populates="question", cascade="all, delete-orphan"
+    )
 
 
 class AnswerKeyEntry(Base):
@@ -305,6 +308,48 @@ class Feedback(Base):
     kind: Mapped[str] = mapped_column(String(32))
     note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = _created()
+
+
+# ---------- beliefs to fix ----------
+
+
+class Belief(Base):
+    """One statement that a wrongly answered question tested, kept as something for
+    the user to get right: either their answer showed they took it the wrong way, or
+    it did not show what they think and they have yet to be asked."""
+
+    __tablename__ = "beliefs"
+
+    id: Mapped[uuid.UUID] = _pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    mock_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("mocks.id", ondelete="CASCADE"), index=True
+    )
+    question_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("questions.id", ondelete="CASCADE"), index=True
+    )
+    # The answer and key this was worked out from. If either changes it is redone.
+    chosen_option: Mapped[str] = mapped_column(String(1))
+    correct_option: Mapped[str] = mapped_column(String(1))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    statement: Mapped[str] = mapped_column(Text)
+    is_true: Mapped[bool] = mapped_column(Boolean)
+    correction: Mapped[str] = mapped_column(Text, default="")
+    # believed_true or believed_false (the answer showed a wrong view), or unknown
+    shown: Mapped[str] = mapped_column(String(16))
+    # active, or held when the second check disagreed about whether it is true
+    status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    held_reason: Mapped[str | None] = mapped_column(Text)
+    # The true-or-false checks the user has done on it.
+    times_checked: Mapped[int] = mapped_column(Integer, default=0)
+    streak: Mapped[int] = mapped_column(Integer, default=0)
+    cleared: Mapped[bool] = mapped_column(Boolean, default=False)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    prompt_version: Mapped[str] = mapped_column(String(32), default="")
+    created_at: Mapped[datetime] = _created()
+
+    question: Mapped[Question] = relationship(back_populates="beliefs")
 
 
 # ---------- question bank and practice tests ----------

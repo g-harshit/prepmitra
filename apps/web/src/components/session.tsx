@@ -165,6 +165,9 @@ function Header({ user, onSignOut }: { user: User; onSignOut: () => void }) {
           <Wordmark />
         </Link>
         <div className="flex items-center gap-1">
+          <Link href="/beliefs" className="btn btn-small btn-quiet">
+            Beliefs
+          </Link>
           <Link href="/practice" className="btn btn-small btn-quiet">
             Practice
           </Link>

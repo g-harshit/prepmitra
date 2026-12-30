@@ -3,6 +3,7 @@
 import type { ExplanationLanguage, GroupRow, Mock, Question, Report } from "@prepmitra/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { BeliefsBoard } from "@/components/beliefs";
 import { PracticePanel } from "@/components/practice-panel";
 import { QuestionReview } from "@/components/question-review";
 import { useSession } from "@/components/session";
@@ -143,6 +144,7 @@ type FilterId = (typeof FILTERS)[number]["id"];
 
 const TABS = [
   { id: "overview", label: "Where marks went" },
+  { id: "beliefs", label: "Beliefs to fix" },
   { id: "topics", label: "Topics" },
   { id: "types", label: "Question types" },
   { id: "questions", label: "Questions" },
@@ -460,6 +462,8 @@ export function ReportView({ mock, onMockChange }: { mock: Mock; onMockChange: (
           </p>
         </section>
       )}
+
+      {tab === "beliefs" && <BeliefsBoard mockId={mock.id} aiEnabled={config.ai_enabled} />}
 
       {tab === "topics" &&
         (report.tagged ? (

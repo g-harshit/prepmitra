@@ -13,7 +13,9 @@ from . import prompts
 from .schemas import (
     AIResult,
     AIUsage,
+    AnsweredQuestion,
     BankDraft,
+    BeliefDraft,
     Difficulty,
     Explanation,
     ExplanationLanguage,
@@ -23,8 +25,10 @@ from .schemas import (
     OptionExplanation,
     OptionText,
     PracticeQuestion,
+    QuestionBeliefs,
     QuestionInput,
     SheetAnswer,
+    StatementVerdict,
     TagAnswer,
     TagChoice,
 )
@@ -201,3 +205,47 @@ class FakeProvider:
                 )
             )
         return self._result("write_questions", drafts)
+
+    def find_beliefs(
+        self, exam: str, questions: list[AnsweredQuestion]
+    ) -> AIResult[list[QuestionBeliefs]]:
+        found = []
+        for item in questions:
+            number = item.question.number
+            # Three statements for each question: one the answer shows was taken wrongly,
+            # one the answer does not settle, and one this provider's own check will
+            # disagree with (see judge_statements), which is how a held one is tried out.
+            drafts = [
+                ("the chosen option", "believed_true", False),
+                ("the correct option", "unknown", True),
+                ("a doubtful point", "believed_false", True),
+            ]
+            found.append(
+                QuestionBeliefs(
+                    number=number,
+                    beliefs=[
+                        BeliefDraft(
+                            statement=f"Placeholder statement about {what} of question {number}.",
+                            is_true=is_true,
+                            shown=shown,  # type: ignore[arg-type]
+                            correction="Placeholder correction from the offline provider.",
+                        )
+                        for what, shown, is_true in drafts
+                    ],
+                )
+            )
+        return self._result("find_beliefs", found)
+
+    def judge_statements(
+        self, exam: str, statements: list[tuple[int, str]]
+    ) -> AIResult[list[StatementVerdict]]:
+        verdicts = [
+            StatementVerdict(
+                number=number,
+                # Agrees with find_beliefs, except on the "doubtful point".
+                is_true="the correct option" in text,
+                reason="Placeholder verdict from the offline provider.",
+            )
+            for number, text in statements
+        ]
+        return self._result("judge_statements", verdicts)

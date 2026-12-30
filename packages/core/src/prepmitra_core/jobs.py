@@ -20,6 +20,7 @@ PREPARE_KEY = "prepare_key"
 TAG = "tag"
 FINALIZE = "finalize"
 EXPLAIN = "explain"
+BELIEFS = "beliefs"
 
 QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
 RETRY_DELAY_SECONDS = 5

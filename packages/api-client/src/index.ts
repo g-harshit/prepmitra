@@ -25,6 +25,10 @@ export type PracticeAttemptResult = Schemas["PracticeAttemptOut"];
 export type PracticeSet = Schemas["PracticeSetOut"];
 export type PracticeSetSummary = Schemas["PracticeSetSummary"];
 export type PracticeItem = Schemas["PracticeItemOut"];
+export type BeliefLedger = Schemas["BeliefLedger"];
+export type Belief = Schemas["BeliefOut"];
+export type BeliefCard = Schemas["BeliefCard"];
+export type BeliefCheckResult = Schemas["BeliefCheckOut"];
 
 export type OptionKey = "a" | "b" | "c" | "d";
 export type FileKind = "paper" | "answer_key" | "response_sheet";
@@ -264,6 +268,14 @@ export function createClient(options: ClientOptions = {}) {
     reportPracticeItem: (setId: string, itemId: string, note: string) =>
       request<unknown>("POST", `/practice-sets/${setId}/items/${itemId}/report`, { note }),
     deletePracticeSet: (id: string) => request<void>("DELETE", `/practice-sets/${id}`),
+
+    // Beliefs to fix
+    beliefs: (mockId?: string) => request<BeliefLedger>("GET", `/beliefs${mockId ? `?mock_id=${mockId}` : ""}`),
+    dueBeliefs: (mockId?: string) =>
+      request<BeliefCard[]>("GET", `/beliefs/due?limit=20${mockId ? `&mock_id=${mockId}` : ""}`),
+    checkBelief: (id: string, answer: boolean) =>
+      request<BeliefCheckResult>("POST", `/beliefs/${id}/check`, { answer }),
+    buildBeliefs: (mockId: string) => request<BeliefLedger>("POST", `/mocks/${mockId}/beliefs/build`),
   };
 }
 

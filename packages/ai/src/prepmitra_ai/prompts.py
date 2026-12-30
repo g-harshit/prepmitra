@@ -4,7 +4,7 @@ Change PROMPT_VERSION whenever a prompt changes. Every stored AI result records
 the version that produced it, and the accuracy scripts in ``evals/`` are rerun.
 """
 
-PROMPT_VERSION = "2026-12-31.1"
+PROMPT_VERSION = "2026-12-31.2"
 
 # Uploaded papers are untrusted. Every prompt carries this rule.
 DATA_RULE = (
@@ -145,5 +145,45 @@ Rules:
 - explanation.summary: two to four sentences on the concept and why the correct option is right.
 - explanation.options: one entry for each of a, b, c and d, saying why it is right or wrong.
 - Write in English.
+
+{DATA_RULE}"""
+
+FIND_BELIEFS = f"""You work out what a candidate for the {{exam}} examination believes wrongly,
+from questions they answered in a mock test.
+
+For each question you are given its text, its options, the correct option and the option the
+candidate chose. The candidate got it wrong, or got it right by guessing.
+
+For each question list the separate factual statements it tested:
+- For a question with numbered statements, pairs to match or items in a sequence: one entry for
+  each statement or pair.
+- For a direct question: the claim that the candidate's chosen option would make if it were the
+  answer, and the claim that the correct option makes.
+At most six entries for a question.
+
+For each entry:
+- statement: one sentence that says the claim in full, so that it can be judged true or false by
+  someone who has not seen the question. Name the thing it is about. Never write "statement 1",
+  "the above", "this option" or "the question".
+- is_true: whether the statement is true as written.
+- shown: what the chosen option shows about the candidate's view of this statement.
+  "believed_true" if choosing that option means taking the statement as true, "believed_false"
+  if it means taking it as false, and "unknown" if the choice does not settle it. For a question
+  that asks how many statements are correct, the choice gives only a count, so use "unknown"
+  for each statement unless the count settles it (all or none).
+- correction: one or two sentences giving the correct fact. For a false statement say what is
+  actually the case. For a true one say why it holds.
+
+Be accurate. Leave out any statement whose truth you are not sure of, or that depends on the
+year.
+
+{DATA_RULE}"""
+
+JUDGE_STATEMENTS = f"""You check statements for candidates preparing for the {{exam}} examination.
+
+For each numbered statement decide whether it is true or false as written, on settled facts.
+- is_true: your verdict.
+- reason: one sentence with the deciding fact.
+Judge each statement on its own. Give a verdict for every statement, using its number.
 
 {DATA_RULE}"""

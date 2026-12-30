@@ -549,6 +549,7 @@ def run_finalize(ctx: PipelineContext, mock: Mock) -> bool:
     mock.status = "report_ready"
     if ctx.ai is not None:
         jobs.enqueue(ctx.session, mock.id, jobs.EXPLAIN)
+        jobs.enqueue(ctx.session, mock.id, jobs.BELIEFS)
     return True
 
 
@@ -597,10 +598,24 @@ def run_explain(ctx: PipelineContext, mock: Mock) -> None:
         ctx.session.commit()
 
 
+# ---------- stage: beliefs to fix ----------
+
+
+def run_beliefs(ctx: PipelineContext, mock: Mock) -> None:
+    """Work out which statements the user took the wrong way. Extra to the report:
+    a failure here leaves the report as it is."""
+    if ctx.ai is None or mock.status != "report_ready":
+        return
+    from ..beliefs import build_for_mock  # avoids an import cycle
+
+    build_for_mock(ctx, mock)
+
+
 __all__ = [
     "LOW_CONFIDENCE",
     "Explanation",
     "run_capture_answers",
+    "run_beliefs",
     "run_explain",
     "run_extract",
     "run_finalize",

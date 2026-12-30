@@ -7,14 +7,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from prepmitra_ai import AIProvider
-from prepmitra_core import jobs
+from prepmitra_core import beliefs, jobs
 from prepmitra_core.models import AnswerKeyEntry, ExamPaper, Mock, MockFile, Response, User
 from prepmitra_core.reports import build_report, build_trends, score_mock
 from prepmitra_core.services import delete_mock
 from prepmitra_core.settings import Settings
 from prepmitra_core.storage import Storage, file_key
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 from sqlalchemy.orm.attributes import flag_modified
 
 from ..deps import (
@@ -54,6 +54,11 @@ def _require_status(mock: Mock, *allowed: str) -> None:
 def _rescore(mock: Mock) -> None:
     if mock.status == "report_ready":
         mock.score = score_mock(mock).score
+        # An answer or the key changed after the report: what the answers show
+        # about the user's beliefs may have changed with it.
+        session = object_session(mock)
+        if session is not None:
+            beliefs.refresh_later(session, mock)
 
 
 # ---------- create, start, list, delete ----------

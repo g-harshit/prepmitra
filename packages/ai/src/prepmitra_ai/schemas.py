@@ -29,6 +29,15 @@ class QuestionInput:
 
 
 @dataclass(frozen=True)
+class AnsweredQuestion:
+    """A question with the right option and the one the candidate chose."""
+
+    question: QuestionInput
+    correct: str
+    chosen: str
+
+
+@dataclass(frozen=True)
 class TagChoice:
     """One allowed tag value."""
 
@@ -116,6 +125,38 @@ class PracticeQuestion(BaseModel):
 
 class PracticeQuestions(BaseModel):
     questions: list[PracticeQuestion]
+
+
+# What the candidate's answer shows about one statement.
+Shown = Literal["believed_true", "believed_false", "unknown"]
+
+
+class BeliefDraft(BaseModel):
+    """One statement a question tested, and what the candidate's answer shows about it."""
+
+    statement: str
+    is_true: bool
+    shown: Shown
+    correction: str
+
+
+class QuestionBeliefs(BaseModel):
+    number: int
+    beliefs: list[BeliefDraft]
+
+
+class QuestionBeliefsList(BaseModel):
+    questions: list[QuestionBeliefs]
+
+
+class StatementVerdict(BaseModel):
+    number: int
+    is_true: bool
+    reason: str
+
+
+class StatementVerdicts(BaseModel):
+    verdicts: list[StatementVerdict]
 
 
 Difficulty = Literal["easy", "medium", "hard"]

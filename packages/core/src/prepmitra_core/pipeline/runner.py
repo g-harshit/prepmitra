@@ -51,6 +51,8 @@ def run_job(
                 return
         elif job.kind == jobs.EXPLAIN:
             stages.run_explain(ctx, mock)
+        elif job.kind == jobs.BELIEFS:
+            stages.run_beliefs(ctx, mock)
         else:
             raise StageFailure(f"Unknown job kind: {job.kind}")
         session.commit()

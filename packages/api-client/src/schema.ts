@@ -75,6 +75,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/beliefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Beliefs
+         * @description Every statement the user has to get right, for one mock or all of them.
+         */
+        get: operations["read_beliefs_v1_beliefs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/beliefs/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Due Beliefs
+         * @description Statements to check now, without their answers. Those the paper showed the
+         *     user holds wrongly come first.
+         */
+        get: operations["due_beliefs_v1_beliefs_due_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/beliefs/{belief_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Belief
+         * @description Answer true or false. Right twice in a row clears the statement.
+         */
+        post: operations["check_belief_v1_beliefs__belief_id__check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/config": {
         parameters: {
             query?: never;
@@ -238,6 +299,27 @@ export interface paths {
          *     paper, the answers and the key are kept as they are.
          */
         post: operations["run_analysis_v1_mocks__mock_id__analysis_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mocks/{mock_id}/beliefs/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Build Beliefs
+         * @description Work out this mock's statements, for a mock scored before this existed or
+         *     while AI was off.
+         */
+        post: operations["build_beliefs_v1_mocks__mock_id__beliefs_build_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -600,6 +682,98 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** BeliefCard */
+        BeliefCard: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Statement */
+            statement: string;
+            /** Subtopic */
+            subtopic: string | null;
+            /** Topic */
+            topic: string | null;
+        };
+        /** BeliefCheckIn */
+        BeliefCheckIn: {
+            /** Answer */
+            answer: boolean;
+        };
+        /** BeliefCheckOut */
+        BeliefCheckOut: {
+            /** Cleared */
+            cleared: boolean;
+            /** Correction */
+            correction: string;
+            /** Is True */
+            is_true: boolean;
+            /** Right */
+            right: boolean;
+            /** Streak */
+            streak: number;
+        };
+        /** BeliefCounts */
+        BeliefCounts: {
+            /** Cleared */
+            cleared: number;
+            /** Due */
+            due: number;
+            /** Total */
+            total: number;
+            /** Unchecked */
+            unchecked: number;
+            /** Wrong */
+            wrong: number;
+        };
+        /** BeliefLedger */
+        BeliefLedger: {
+            /** Building */
+            building: boolean;
+            /** Built */
+            built: boolean;
+            counts: components["schemas"]["BeliefCounts"];
+            /** Items */
+            items: components["schemas"]["BeliefOut"][];
+        };
+        /** BeliefOut */
+        BeliefOut: {
+            /** Cleared */
+            cleared: boolean;
+            /** Correction */
+            correction: string | null;
+            /** Due */
+            due: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is True */
+            is_true: boolean | null;
+            /**
+             * Mock Id
+             * Format: uuid
+             */
+            mock_id: string;
+            /** Mock Title */
+            mock_title: string;
+            /** Question Number */
+            question_number: number;
+            /** Shown */
+            shown: string;
+            /** Statement */
+            statement: string;
+            /** Streak */
+            streak: number;
+            /** Subtopic */
+            subtopic: string | null;
+            /** Times Checked */
+            times_checked: number;
+            /** Topic */
+            topic: string | null;
+        };
         /** ConfirmResponsesIn */
         ConfirmResponsesIn: {
             /**
@@ -1302,6 +1476,104 @@ export interface operations {
             };
         };
     };
+    read_beliefs_v1_beliefs_get: {
+        parameters: {
+            query?: {
+                mock_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BeliefLedger"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    due_beliefs_v1_beliefs_due_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                mock_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BeliefCard"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_belief_v1_beliefs__belief_id__check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                belief_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeliefCheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BeliefCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     public_config_v1_config_get: {
         parameters: {
             query?: never;
@@ -1662,6 +1934,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MockOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_beliefs_v1_mocks__mock_id__beliefs_build_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mock_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BeliefLedger"];
                 };
             };
             /** @description Validation Error */

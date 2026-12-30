@@ -10,6 +10,7 @@ from typing import Protocol
 
 from .schemas import (
     AIResult,
+    AnsweredQuestion,
     BankDraft,
     Difficulty,
     Explanation,
@@ -18,8 +19,10 @@ from .schemas import (
     KeyAnswer,
     MarkedAnswer,
     PracticeQuestion,
+    QuestionBeliefs,
     QuestionInput,
     SheetAnswer,
+    StatementVerdict,
     TagAnswer,
     TagChoice,
 )
@@ -92,4 +95,16 @@ class AIProvider(Protocol):
         already_written: list[str],
     ) -> AIResult[list[BankDraft]]:
         """Write new questions on one subtopic for the shared question bank."""
+        ...
+
+    def find_beliefs(
+        self, exam: str, questions: list[AnsweredQuestion]
+    ) -> AIResult[list[QuestionBeliefs]]:
+        """Break each question into the statements it tested, with what the answer shows."""
+        ...
+
+    def judge_statements(
+        self, exam: str, statements: list[tuple[int, str]]
+    ) -> AIResult[list[StatementVerdict]]:
+        """Say whether each numbered statement is true, without any other context."""
         ...

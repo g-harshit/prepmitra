@@ -1,6 +1,266 @@
 {
   "components": {
     "schemas": {
+      "BeliefCard": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "subtopic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtopic"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          }
+        },
+        "required": [
+          "id",
+          "statement",
+          "topic",
+          "subtopic"
+        ],
+        "title": "BeliefCard",
+        "type": "object"
+      },
+      "BeliefCheckIn": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "BeliefCheckIn",
+        "type": "object"
+      },
+      "BeliefCheckOut": {
+        "properties": {
+          "cleared": {
+            "title": "Cleared",
+            "type": "boolean"
+          },
+          "correction": {
+            "title": "Correction",
+            "type": "string"
+          },
+          "is_true": {
+            "title": "Is True",
+            "type": "boolean"
+          },
+          "right": {
+            "title": "Right",
+            "type": "boolean"
+          },
+          "streak": {
+            "title": "Streak",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "right",
+          "is_true",
+          "correction",
+          "streak",
+          "cleared"
+        ],
+        "title": "BeliefCheckOut",
+        "type": "object"
+      },
+      "BeliefCounts": {
+        "properties": {
+          "cleared": {
+            "title": "Cleared",
+            "type": "integer"
+          },
+          "due": {
+            "title": "Due",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unchecked": {
+            "title": "Unchecked",
+            "type": "integer"
+          },
+          "wrong": {
+            "title": "Wrong",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "wrong",
+          "unchecked",
+          "due",
+          "cleared",
+          "total"
+        ],
+        "title": "BeliefCounts",
+        "type": "object"
+      },
+      "BeliefLedger": {
+        "properties": {
+          "building": {
+            "title": "Building",
+            "type": "boolean"
+          },
+          "built": {
+            "title": "Built",
+            "type": "boolean"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/BeliefCounts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BeliefOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "building",
+          "built",
+          "counts",
+          "items"
+        ],
+        "title": "BeliefLedger",
+        "type": "object"
+      },
+      "BeliefOut": {
+        "properties": {
+          "cleared": {
+            "title": "Cleared",
+            "type": "boolean"
+          },
+          "correction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction"
+          },
+          "due": {
+            "title": "Due",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_true": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is True"
+          },
+          "mock_id": {
+            "format": "uuid",
+            "title": "Mock Id",
+            "type": "string"
+          },
+          "mock_title": {
+            "title": "Mock Title",
+            "type": "string"
+          },
+          "question_number": {
+            "title": "Question Number",
+            "type": "integer"
+          },
+          "shown": {
+            "title": "Shown",
+            "type": "string"
+          },
+          "statement": {
+            "title": "Statement",
+            "type": "string"
+          },
+          "streak": {
+            "title": "Streak",
+            "type": "integer"
+          },
+          "subtopic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtopic"
+          },
+          "times_checked": {
+            "title": "Times Checked",
+            "type": "integer"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          }
+        },
+        "required": [
+          "id",
+          "statement",
+          "topic",
+          "subtopic",
+          "mock_id",
+          "mock_title",
+          "question_number",
+          "shown",
+          "is_true",
+          "correction",
+          "times_checked",
+          "streak",
+          "cleared",
+          "due"
+        ],
+        "title": "BeliefOut",
+        "type": "object"
+      },
       "ConfirmResponsesIn": {
         "properties": {
           "skip_undetected": {
@@ -1773,6 +2033,176 @@
         ]
       }
     },
+    "/v1/beliefs": {
+      "get": {
+        "description": "Every statement the user has to get right, for one mock or all of them.",
+        "operationId": "read_beliefs_v1_beliefs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mock_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mock Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeliefLedger"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Beliefs",
+        "tags": [
+          "beliefs"
+        ]
+      }
+    },
+    "/v1/beliefs/due": {
+      "get": {
+        "description": "Statements to check now, without their answers. Those the paper showed the\nuser holds wrongly come first.",
+        "operationId": "due_beliefs_v1_beliefs_due_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mock_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mock Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BeliefCard"
+                  },
+                  "title": "Response Due Beliefs V1 Beliefs Due Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Due Beliefs",
+        "tags": [
+          "beliefs"
+        ]
+      }
+    },
+    "/v1/beliefs/{belief_id}/check": {
+      "post": {
+        "description": "Answer true or false. Right twice in a row clears the statement.",
+        "operationId": "check_belief_v1_beliefs__belief_id__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "belief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Belief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeliefCheckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeliefCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Belief",
+        "tags": [
+          "beliefs"
+        ]
+      }
+    },
     "/v1/config": {
       "get": {
         "operationId": "public_config_v1_config_get",
@@ -2262,6 +2692,50 @@
         "summary": "Run Analysis",
         "tags": [
           "mocks"
+        ]
+      }
+    },
+    "/v1/mocks/{mock_id}/beliefs/build": {
+      "post": {
+        "description": "Work out this mock's statements, for a mock scored before this existed or\nwhile AI was off.",
+        "operationId": "build_beliefs_v1_mocks__mock_id__beliefs_build_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mock_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mock Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeliefLedger"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build Beliefs",
+        "tags": [
+          "beliefs"
         ]
       }
     },

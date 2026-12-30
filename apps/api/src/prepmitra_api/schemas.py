@@ -293,3 +293,61 @@ class PracticeAnswersIn(BaseModel):
 
 class PracticeReportIn(BaseModel):
     note: str = Field(default="", max_length=2000)
+
+
+# ---------- beliefs to fix ----------
+
+
+class BeliefOut(BaseModel):
+    id: uuid.UUID
+    statement: str
+    topic: str | None
+    subtopic: str | None
+    mock_id: uuid.UUID
+    mock_title: str
+    question_number: int
+    # believed_true or believed_false: the answer on the paper showed a wrong view.
+    # unknown: it did not show what the user thinks.
+    shown: str
+    # Hidden until the user has been asked, when the paper did not show their view.
+    is_true: bool | None
+    correction: str | None
+    times_checked: int
+    streak: int
+    cleared: bool
+    due: bool
+
+
+class BeliefCounts(BaseModel):
+    wrong: int  # shown on paper to be held wrongly, not yet cleared
+    unchecked: int  # the paper did not show the user's view, and they were never asked
+    due: int
+    cleared: int
+    total: int
+
+
+class BeliefLedger(BaseModel):
+    # For one mock: whether its statements are being worked out, and whether they ever were.
+    building: bool
+    built: bool
+    counts: BeliefCounts
+    items: list[BeliefOut]
+
+
+class BeliefCard(BaseModel):
+    id: uuid.UUID
+    statement: str
+    topic: str | None
+    subtopic: str | None
+
+
+class BeliefCheckIn(BaseModel):
+    answer: bool
+
+
+class BeliefCheckOut(BaseModel):
+    right: bool
+    is_true: bool
+    correction: str
+    streak: int
+    cleared: bool
