@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Bubble, MarksBar, Wordmark } from "@/components/ui";
 
@@ -14,6 +14,96 @@ import { Bubble, MarksBar, Wordmark } from "@/components/ui";
  * to an uploaded paper numbered in it. Every picture is drawn from pieces of the
  * product itself, with example figures.
  */
+
+/* ---------- motion while scrolling ---------- */
+
+/*
+ * Parts of the page marked with data-reveal play once as they scroll into view: the
+ * step's number fills in like a bubble, its text rises, and its picture does what it
+ * shows (the tick is drawn, the bar grows, the line is plotted). The ruled margin is
+ * drawn down the page as far as the visitor has read.
+ *
+ * Nothing is hidden until this has run, so the page is complete without JavaScript,
+ * and anything already on screen when it runs is left as it is. People who ask their
+ * device for less motion get the finished page (see globals.css).
+ */
+function useScrollMotion() {
+  const root = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const page = root.current;
+    if (!page || !("IntersectionObserver" in window)) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function countUp(element: HTMLElement) {
+      const target = Number(element.dataset.count);
+      const decimals = (element.dataset.count?.split(".")[1] ?? "").length;
+      const started = performance.now();
+      function frame(now: number) {
+        const progress = Math.min((now - started) / 900, 1);
+        const eased = 1 - (1 - progress) ** 3;
+        element.textContent = (target * eased).toFixed(decimals);
+        if (progress < 1) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function show(element: HTMLElement) {
+      element.dataset.reveal = "seen";
+      if (!calm) element.querySelectorAll<HTMLElement>("[data-count]").forEach(countUp);
+    }
+
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          show(entry.target as HTMLElement);
+          watcher.unobserve(entry.target);
+        }
+      },
+      { rootMargin: "0px 0px -18% 0px", threshold: 0.1 },
+    );
+    page.querySelectorAll<HTMLElement>("[data-reveal]").forEach((element) => {
+      if (element.getBoundingClientRect().top < window.innerHeight * 0.85) {
+        element.dataset.reveal = "seen"; // already on screen: no entrance
+      } else {
+        element.dataset.reveal = "pending";
+        watcher.observe(element);
+      }
+    });
+
+    // The margin rule, drawn to a little past the middle of the screen.
+    const margin = page.querySelector<HTMLElement>("[data-margin]");
+    let waiting = false;
+    function draw() {
+      waiting = false;
+      if (!margin) return;
+      const box = margin.getBoundingClientRect();
+      const drawn = (window.innerHeight * 0.62 - box.top) / box.height;
+      margin.style.setProperty("--drawn", String(Math.min(Math.max(drawn, 0), 1)));
+    }
+    function onScroll() {
+      if (waiting) return;
+      waiting = true;
+      requestAnimationFrame(draw);
+    }
+    draw();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      watcher.disconnect();
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  return root;
+}
+
+/** How long after its section appears a part starts to move. */
+function after(ms: number): React.CSSProperties {
+  return { "--delay": `${ms}ms` } as React.CSSProperties;
+}
 
 /* ---------- the question a visitor can answer ---------- */
 
@@ -173,6 +263,9 @@ function ReadPicture() {
               // A tick in blue pen, the way it is made on a printed paper.
               <svg aria-hidden viewBox="0 0 40 30" className="absolute -left-8 -top-1.5 h-7 w-9 text-[#2743c4]">
                 <path
+                  className="draw"
+                  style={after(350)}
+                  pathLength={1}
                   d="M4 17 C8 19 11 23 13 26 C18 15 26 7 37 3"
                   fill="none"
                   stroke="currentColor"
@@ -184,7 +277,7 @@ function ReadPicture() {
           </li>
         ))}
       </ul>
-      <figcaption className="border-t border-print-line pt-2 text-sm">
+      <figcaption className="pop border-t border-print-line pt-2 text-sm" style={after(1000)}>
         <span className="numerals mr-2">14</span>
         read as <strong className="font-semibold">(b)</strong>, from a pen mark
       </figcaption>
@@ -196,16 +289,23 @@ function ScorePicture() {
   return (
     <figure className="flex flex-col gap-3">
       <p className="score text-6xl">
-        84.89<span className="display ml-2 text-xl text-ink-soft">of 200</span>
+        <span data-count="84.89">84.89</span>
+        <span className="display ml-2 text-xl text-ink-soft">of 200</span>
       </p>
-      <MarksBar counts={{ correct: 84, wrong: 61, skipped: 5 }} />
+      <div className="grow-x" style={after(200)}>
+        <MarksBar counts={{ correct: 84, wrong: 61, skipped: 5 }} />
+      </div>
       <ul className="sheet divide-y divide-rule text-[0.95rem]">
         {[
           { name: "Geography: Physical Geography", lost: "−6.22" },
           { name: "Polity: Judiciary", lost: "−4.00" },
           { name: "Statement-based questions", lost: "−9.33" },
-        ].map((row) => (
-          <li key={row.name} className="flex items-center justify-between gap-3 px-3 py-2">
+        ].map((row, index) => (
+          <li
+            key={row.name}
+            className="pop flex items-center justify-between gap-3 px-3 py-2"
+            style={after(700 + index * 140)}
+          >
             <span>{row.name}</span>
             <span className="numerals text-lg text-wrong">{row.lost}</span>
           </li>
@@ -224,7 +324,7 @@ function BeliefPicture() {
         <span className="btn btn-small btn-primary">True</span>
         <span className="btn btn-small">False</span>
       </div>
-      <figcaption className="notice border-wrong bg-wrong-pale text-wrong">
+      <figcaption className="pop notice border-wrong bg-wrong-pale text-wrong" style={after(900)}>
         <strong className="font-semibold">Not right. It is false.</strong> Neap tides come at the quarter moons.
         It returns tomorrow.
       </figcaption>
@@ -240,8 +340,12 @@ function PracticePicture() {
           { name: "Physical Geography", detail: "6 questions, easier level" },
           { name: "Judiciary", detail: "5 questions, medium level" },
           { name: "World Geography", detail: "4 questions, harder level" },
-        ].map((row) => (
-          <li key={row.name} className="tag border border-rule bg-sheet font-medium">
+        ].map((row, index) => (
+          <li
+            key={row.name}
+            className="pop tag border border-rule bg-sheet font-medium"
+            style={after(300 + index * 180)}
+          >
             {row.name}
             <span className="text-ink-soft">{row.detail}</span>
           </li>
@@ -268,9 +372,17 @@ function TrendPicture() {
   return (
     <figure className="flex flex-col gap-1">
       <svg viewBox="0 0 300 130" className="w-full max-w-sm" role="img" aria-label="Scores rising over four mocks: 71, 78, 76, 92">
-        <polyline points={points} fill="none" stroke="var(--color-ink)" strokeWidth="2" />
+        <polyline
+          className="draw"
+          style={after(300)}
+          pathLength={1}
+          points={points}
+          fill="none"
+          stroke="var(--color-ink)"
+          strokeWidth="2"
+        />
         {TREND.map((point, index) => (
-          <g key={point.label}>
+          <g key={point.label} className="pop" style={after(300 + index * 260)}>
             <circle cx={x(index)} cy={y(point.score)} r="5" fill="var(--color-sheet)" stroke="var(--color-ink)" strokeWidth="2" />
             <text x={x(index)} y={y(point.score) - 12} textAnchor="middle" className="numerals" fontSize="14" fill="var(--color-ink)">
               {point.score}
@@ -338,8 +450,9 @@ const ALSO = [
 /* ---------- the page ---------- */
 
 export function Landing({ signIn }: { signIn: React.ReactNode }) {
+  const page = useScrollMotion();
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-20 px-5 pb-20 pt-8 sm:gap-24">
+    <main ref={page} className="mx-auto flex w-full max-w-5xl flex-col gap-20 px-5 pb-20 pt-8 sm:gap-24">
       {/* Opening: the claim, and a question that proves it. */}
       <section className="grid items-start gap-10 md:grid-cols-[1fr_1.1fr]">
         <div className="flex flex-col gap-6 md:sticky md:top-8">
@@ -354,40 +467,57 @@ export function Landing({ signIn }: { signIn: React.ReactNode }) {
           <div id="sign-in" className="flex scroll-mt-8 flex-col items-start gap-3">
             {signIn}
           </div>
+          <a href="#paper" className="scroll-cue mt-2 hidden items-center gap-2 self-start text-sm font-semibold md:inline-flex">
+            <svg aria-hidden viewBox="0 0 16 22" className="h-5 w-4">
+              <path d="M8 2 V18 M2 12 L8 19 L14 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            See what happens to a paper you upload
+          </a>
         </div>
         <TryOneQuestion />
       </section>
 
       {/* What happens to a paper, in order, numbered in a ruled margin. */}
-      <section className="flex flex-col gap-10">
-        <h2 className="display max-w-[22ch] text-3xl sm:text-4xl">What happens to a paper you upload</h2>
-        <ol className="flex flex-col border-l-2 border-print-line">
+      <section id="paper" className="flex scroll-mt-8 flex-col gap-10">
+        <h2 data-reveal="" className="rise display max-w-[22ch] text-3xl sm:text-4xl">
+          What happens to a paper you upload
+        </h2>
+        <ol data-margin="" className="relative flex flex-col border-l-2 border-print-line">
+          {/* The same rule in full colour, drawn as far as the visitor has read. */}
+          <span aria-hidden className="margin-drawn absolute -left-0.5 top-0 h-full w-0.5 bg-print" />
           {STEPS.map((step, index) => (
             <li
               key={step.title}
+              data-reveal=""
               className="relative grid gap-6 pb-14 pl-8 last:pb-2 sm:pl-12 md:grid-cols-[1.05fr_1fr] md:gap-12"
             >
               <span
                 aria-hidden
-                className="numerals absolute -left-[1.05rem] top-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-print bg-desk text-print"
+                className="step-number numerals absolute -left-[1.05rem] top-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-print"
               >
                 {index + 1}
               </span>
-              <div className="flex flex-col gap-2">
+              <div className="rise flex flex-col gap-2">
                 <h3 className="display text-2xl">{step.title}</h3>
                 <p className="max-w-[52ch] text-ink-soft">{step.body}</p>
               </div>
-              <div className="max-w-md">{step.picture}</div>
+              <div className="rise max-w-md" style={after(150)}>
+                {step.picture}
+              </div>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="flex flex-col gap-6">
-        <h2 className="display text-3xl sm:text-4xl">Also in every report</h2>
+      <section data-reveal="" className="flex flex-col gap-6">
+        <h2 className="rise display text-3xl sm:text-4xl">Also in every report</h2>
         <dl className="grid gap-x-12 gap-y-6 sm:grid-cols-2">
-          {ALSO.map((item) => (
-            <div key={item.title} className="flex flex-col gap-1 border-t border-rule pt-4">
+          {ALSO.map((item, index) => (
+            <div
+              key={item.title}
+              className="rise flex flex-col gap-1 border-t border-rule pt-4"
+              style={after(120 + index * 110)}
+            >
               <dt className="font-semibold">{item.title}</dt>
               <dd className="max-w-[48ch] text-ink-soft">{item.body}</dd>
             </div>
@@ -395,8 +525,8 @@ export function Landing({ signIn }: { signIn: React.ReactNode }) {
         </dl>
       </section>
 
-      <section className="grid gap-8 border-t border-rule pt-10 md:grid-cols-[1fr_1fr]">
-        <div className="flex flex-col gap-3">
+      <section data-reveal="" className="grid gap-8 border-t border-rule pt-10 md:grid-cols-[1fr_1fr]">
+        <div className="rise flex flex-col gap-3">
           <h2 className="display text-3xl">Exams it knows</h2>
           <ul className="flex flex-col gap-1 text-lg">
             <li>UPSC Civil Services Prelims, GS Paper 1</li>
@@ -404,7 +534,7 @@ export function Landing({ signIn }: { signIn: React.ReactNode }) {
           </ul>
           <p className="hint">Each with its own marking and topic list. You can ask for another once you are in.</p>
         </div>
-        <div className="flex flex-col items-start gap-4">
+        <div className="rise flex flex-col items-start gap-4" style={after(150)}>
           <h2 className="display text-3xl">Start with the last mock you took</h2>
           <p className="max-w-[46ch] text-ink-soft">
             The one already sitting on your desk with your ticks on it. It takes a few minutes to read.

@@ -139,3 +139,105 @@ body {
 .returning .visitor-only {
   display: none;
 }
+
+/* ---------- the landing page: motion while scrolling ----------
+   landing.tsx marks a part "pending" while it is below the screen and "seen" once it
+   has scrolled into view. With no mark at all (no JavaScript) everything is shown. */
+
+.step-number {
+  background: var(--color-print);
+  color: #fff;
+}
+[data-reveal="pending"] .step-number {
+  background: var(--color-desk);
+  color: var(--color-print);
+}
+.margin-drawn {
+  transform: scaleY(var(--drawn, 1));
+  transform-origin: top;
+}
+.draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.grow-x {
+  transform-origin: left;
+}
+[data-reveal="pending"].rise,
+[data-reveal="pending"] .rise {
+  opacity: 0;
+  transform: translateY(18px);
+}
+[data-reveal="pending"] .pop {
+  opacity: 0;
+  transform: translateY(8px);
+}
+[data-reveal="pending"] .draw {
+  stroke-dashoffset: 1;
+}
+[data-reveal="pending"] .grow-x {
+  transform: scaleX(0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .step-number {
+    transition:
+      background-color 350ms ease-out,
+      color 350ms ease-out;
+  }
+  .rise {
+    transition:
+      opacity 600ms ease-out var(--delay, 0ms),
+      transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms);
+  }
+  .pop {
+    transition:
+      opacity 350ms ease-out var(--delay, 0ms),
+      transform 350ms ease-out var(--delay, 0ms);
+  }
+  .draw {
+    transition: stroke-dashoffset 800ms ease-in-out var(--delay, 0ms);
+  }
+  .grow-x {
+    transition: transform 900ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--delay, 0ms);
+  }
+  .margin-drawn {
+    transition: transform 120ms linear;
+  }
+  /* The one thing that moves without being asked: a nudge to scroll. */
+  .scroll-cue svg {
+    animation: nudge 1.8s ease-in-out infinite;
+  }
+}
+@keyframes nudge {
+  0%,
+  100% {
+    transform: translateY(-2px);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+/* Asked for less motion: the finished page, nothing hidden and nothing moving. */
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal="pending"].rise,
+  [data-reveal="pending"] .rise,
+  [data-reveal="pending"] .pop {
+    opacity: 1;
+    transform: none;
+  }
+  [data-reveal="pending"] .draw {
+    stroke-dashoffset: 0;
+  }
+  [data-reveal="pending"] .grow-x {
+    transform: none;
+  }
+  [data-reveal="pending"] .step-number {
+    background: var(--color-print);
+    color: #fff;
+  }
+  .margin-drawn {
+    transform: none;
+  }
+}
