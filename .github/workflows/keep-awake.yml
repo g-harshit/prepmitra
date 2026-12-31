@@ -1,22 +1,15 @@
 name: Keep the live site awake
 
-# Render's free plan puts a service to sleep after 15 minutes without visitors and
-# takes a while to wake it. This wakes both services every five minutes from 2 pm
-# to 1 am India time. GitHub skips most of these runs on a quiet repository, so it
-# is only a starter: once the API is awake it keeps itself and the website awake
-# through those hours (KEEP_AWAKE_URLS), and so does anyone using the site.
-#
-# Why not all day: the free plan gives 750 running hours a month, shared by the API
-# and the website. About 11 hours a day each uses roughly 700 of them. Going over
-# suspends both services until the next month. To change the hours, edit the three
-# cron lines (they are in UTC, which is India time minus 5 hours 30 minutes).
-# Delete this file once the services are on a paid plan.
+# The API keeps itself awake by requesting itself every few minutes (KEEP_AWAKE_URLS
+# in render.yaml). It cannot wake itself if it ever does go to sleep, for example
+# after Render restarts it at a bad moment, so this asks for it from outside as well.
+# GitHub skips many scheduled runs on a quiet repository. That is fine for a backstop.
+# The website is plain files on a CDN and needs none of this.
+# Delete this file once the API is on a paid plan.
 
 on:
   schedule:
-    - cron: "30-59/5 8 * * *" # 14:00 to 14:25 IST
-    - cron: "*/5 9-18 * * *" # 14:30 to 00:25 IST
-    - cron: "0-30/5 19 * * *" # 00:30 to 01:00 IST
+    - cron: "7,37 * * * *" # twice an hour, all day
   workflow_dispatch:
 
 permissions: {}
@@ -30,11 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - name: Send a request to the API and the website
+      - name: Send a request to the API
         run: |
           # A sleeping service answers 502 for the first few seconds and sometimes
-          # for longer, so one request is not enough: ask each service every five
-          # seconds until it answers 200, for up to four minutes, both at once.
+          # for longer, so one request is not enough: ask every five
+          # seconds until it answers 200, for up to four minutes.
           # A service that never answers is reported in the log but does not fail
           # the run: the next run tries again.
           wake() {
@@ -49,6 +42,4 @@ jobs:
             done
             echo "$url did not wake in four minutes (last answer: $code)"
           }
-          wake https://prepmitra-api.onrender.com/health &
-          wake https://prepmitra.onrender.com/ &
-          wait
+          wake https://prepmitra-api.onrender.com/health

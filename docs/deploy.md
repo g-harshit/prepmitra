@@ -56,63 +56,56 @@ service's own disk, which Render clears on every restart.
   also starts the worker as a second process in this service (`WORKER_IN_API_SERVICE=true`), once
   the API is listening. When the worker starts it puts back in the queue any job that an earlier
   run left unfinished, so a restart in the middle of a paper does not leave it stuck.
-- **Website** (`prepmitra`): passes every `/v1` request on to the API, so the browser only ever
-  talks to the website's own address. `API_URL` is read when the site is built; after changing
-  it, deploy the website again.
+- **Website** (`prepmitra`): a Render static site. `NEXT_OUTPUT=export` makes Next.js write the
+  whole site as plain files into `apps/web/out`, and Render serves them from its CDN. There is
+  no server, so it never sleeps and uses none of the free running hours. The browser calls the
+  API directly at `https://prepmitra-api.onrender.com`, which is fixed into the files at build
+  time (`API_URL` in the build command).
+
+### Why the website signs in with a token
+
+The website and the API are on two `onrender.com` addresses, and browsers treat those as
+unrelated sites. A cookie from the API would be a third-party cookie, which Safari blocks. So
+sign-in also returns the session token, the website keeps it in the browser's storage and sends
+it as `Authorization: Bearer`, and the API accepts that or the cookie. With one domain of your
+own for both (say `prepmitra.in` and `api.prepmitra.in`) the cookie alone would do.
+
+Passing `/v1` through the static site with a Render rewrite rule was tried first, to keep the
+cookie. It worked but took about 520 ms a request against 90 ms direct, so it was dropped.
+
+### Addresses with an id
+
+A file cannot exist for every mock, so the id is in the query string: `/mock?id=…` and
+`/practice/test?id=…`. The older `/mocks/<id>` and `/practice/<id>` are sent by rewrite rules in
+`render.yaml` to `/moved`, which forwards them.
 
 ## The free plan
 
-Both services are on Render's free plan: about 512 MB of memory and a tenth of a CPU, so a long
-paper is slow to process. A free service that has had no visitors for 15 minutes goes to sleep.
+The API is on Render's free plan: about 512 MB of memory and a tenth of a CPU, so a long paper
+is slow to process. Render puts a free web service to sleep after 15 minutes without a request,
+and a sleeping one takes from 20 seconds to over a minute to answer again.
 
-### What waking costs
+### Keeping the API awake
 
-The two services sleep and wake separately, and Render takes its own time before it even starts
-one: measured on 30 December 2026 with both asleep, 24 seconds for the website and about a minute
-for the API. Until a service is up, Render answers requests for it with 502. That first click
-took 144 seconds to get an answer: the website woke, only then did a request reach the API's
-address and start it waking, and the API's own start took another 50 seconds.
+The API requests itself every four minutes, all day (`KEEP_AWAKE_URLS`, with
+`KEEP_AWAKE_HOURS` set to `00:00-00:00`, which means the whole day), so Render never finds it
+idle. `.github/workflows/keep-awake.yml` also asks for it from outside twice an hour, in case it
+ever does fall asleep, since it cannot wake itself.
 
-What the code does about it:
+A workspace gets 750 free running hours a month and one service awake all month uses 744 in a
+31-day month. That is why the website had to stop being a web service: there is no room for a
+second one. If the hours ever run out, Render suspends the API until the next month.
 
-- The API's start does as little as possible: compiled Python files from the build, one query to
-  see that the tables are current, the storage and OpenAI libraries loaded on first use, the
-  storage check half a minute after the start, and the worker started after the API.
-- The website wakes the API as soon as it starts itself (`apps/web/src/instrumentation.ts`), and
-  the browser asks the API directly at its own address the moment a request comes back 502, so
-  the two wake at the same time.
-- An open page wakes the server as soon as the visitor returns to it, and keeps it awake while
-  they are using it, at any hour.
-- While a request waits, the page says the server is starting and repeats the request every
-  three seconds, so nothing has to be clicked twice.
+### If it does sleep
 
-Measured again the same night with both asleep, after these changes: Render started both
-services 4 seconds after the click, the API's start took 12 seconds (it had taken 42 and 50), and
-the click was answered after 18.5 seconds.
+The page still loads at once, because it is plain files. Requests to the API are repeated every
+three seconds until it answers, with a strip at the top of the page saying the server is
+starting. The API's own start takes about 12 seconds: compiled Python files from the build, one
+query to see that the tables are current, and the worker started after the API. Render's delay
+before it starts a sleeping service comes on top and varies from a few seconds to a minute.
 
-Render's own delay before it starts a sleeping service cannot be shortened from here, and it
-varies: 4 seconds on that run, 24 and 58 on the one before. On a slow run the wait is still close
-to a minute.
-
-### Keeping it awake
-
-Two things keep the services awake from 2 pm to 1 am India time:
-
-- While the API is awake it requests itself and the website every four minutes
-  (`KEEP_AWAKE_URLS` and `KEEP_AWAKE_HOURS` in `render.yaml`). It cannot wake itself: something
-  has to wake it first each day.
-- `.github/workflows/keep-awake.yml` asks GitHub to wake both every five minutes in the same
-  hours, and waits up to four minutes for each to answer. GitHub runs it only a few times a day
-  on a quiet repository, so the services are often asleep until the first visitor or the first
-  run that GitHub does make. A scheduler that keeps to its times (a Cloudflare Worker with a cron
-  trigger, cron-job.org, UptimeRobot) requesting both addresses would close that gap.
-
-The window cannot cover the whole day: the free plan allows 750 running hours a month across
-both services, and going over suspends both until the next month.
-
-For a service that never sleeps, change its `plan` in `render.yaml` to a paid one (the comment at
-the top of that file names it) and
-delete the keep-awake workflow once both are paid.
+To stop depending on the self-requests, change the API's `plan` in `render.yaml` to a paid one
+and delete the keep-awake workflow and the two `KEEP_AWAKE` values.
 
 To move the worker to its own service later, add a `worker` service that runs
 `python -m prepmitra_worker.main` with the same settings, and set `WORKER_IN_API_SERVICE=false`.

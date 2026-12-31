@@ -63,36 +63,14 @@ services:
         value: "false"
       - key: COOKIE_SECURE
         value: "true"
-      # The website's address, which may call this API from a browser. The second
-      # one is the trial site and goes once it has replaced the first.
+      # The website's address, which may call this API from a browser.
       - key: WEB_ORIGIN
-        value: https://prepmitra.onrender.com,https://prepmitra-web.onrender.com
+        value: https://prepmitra.onrender.com
 
+  # The website: plain files, exported by Next.js. The browser calls the API
+  # directly at the address below, which is fixed into the files when they are built.
   - type: web
     name: prepmitra
-    runtime: node
-    plan: free
-    region: singapore
-    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @prepmitra/web build
-    # Started with node directly: the pnpm wrapper would hold 100 MB of the 512 MB.
-    startCommand: cd apps/web && node node_modules/next/dist/bin/next start
-    autoDeployTrigger: commit
-    buildFilter:
-      paths:
-        - apps/web/**
-        - packages/api-client/**
-        - package.json
-        - pnpm-lock.yaml
-        - pnpm-workspace.yaml
-        - .node-version
-    envVars:
-      # The website passes /v1 requests on to the API. Read when the site is built.
-      - key: API_URL
-        value: https://prepmitra-api.onrender.com
-
-  # The website as plain files, while it is tried out beside the old one.
-  - type: web
-    name: prepmitra-web
     runtime: static
     buildCommand: pnpm install --frozen-lockfile --prod=false && API_URL=https://prepmitra-api.onrender.com NEXT_OUTPUT=export pnpm --filter @prepmitra/web build
     staticPublishPath: ./apps/web/out
