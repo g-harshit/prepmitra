@@ -125,10 +125,15 @@ def create_app(
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.web_origin],
+        allow_origins=[
+            origin.strip() for origin in settings.web_origin.split(",") if origin.strip()
+        ],
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "Authorization"],
+        # How long a browser may remember that this is allowed, so it does not ask
+        # again before every request.
+        max_age=86400,
     )
 
     for module in (auth, exams, mocks, learning, practice_sets, beliefs):

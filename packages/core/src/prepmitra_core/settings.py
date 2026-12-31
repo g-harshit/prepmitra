@@ -81,7 +81,8 @@ class Settings(BaseSettings):
     max_file_mb: int = 50
     max_pages: int = 100
 
-    # Where the web app runs, for CORS when it calls the API directly.
+    # Where the web app runs, for CORS when it calls the API directly. Several
+    # addresses can be given, separated by commas.
     web_origin: str = "http://localhost:3000"
 
     exam_config_dir: str = ""

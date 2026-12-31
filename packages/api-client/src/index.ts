@@ -10,6 +10,7 @@ export type { components, paths } from "./schema";
 type Schemas = components["schemas"];
 
 export type User = Schemas["UserOut"];
+type SignedIn = Schemas["SignedIn"];
 export type PublicConfig = Schemas["PublicConfig"];
 export type Exam = Schemas["ExamOut"];
 export type Paper = Schemas["PaperOut"];
@@ -155,10 +156,36 @@ export interface ClientOptions {
    * moment as the website, lets the two waits overlap instead of adding up.
    */
   wakeUrl?: string;
+  /**
+   * Set when baseUrl is another address than the page's own. A cookie from there
+   * would be a third-party cookie, which browsers block, so the session token is
+   * kept in the browser's storage and sent with every request instead.
+   */
+  tokenAuth?: boolean;
+}
+
+const TOKEN_KEY = "pm_session";
+
+function readToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function keepToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Storage is unavailable: the session lasts until the page is closed or reloaded.
+  }
 }
 
 export function createClient(options: ClientOptions = {}) {
   const baseUrl = options.baseUrl ?? "";
+  const tokenAuth = options.tokenAuth ?? false;
 
   function nudgeApi(): void {
     if (!options.wakeUrl) return;
@@ -167,29 +194,53 @@ export function createClient(options: ClientOptions = {}) {
   }
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const send = () =>
-      fetch(`${baseUrl}/v1${path}`, {
-        method,
-        credentials: "include",
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const token = tokenAuth ? readToken() : null;
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const send = async (target = path, how = method, what = body): Promise<Response | null> => {
+      try {
+        return await fetch(`${baseUrl}/v1${target}`, {
+          method: how,
+          credentials: tokenAuth ? "omit" : "include",
+          headers: what === undefined ? (token ? { Authorization: headers.Authorization } : undefined) : headers,
+          body: what === undefined ? undefined : JSON.stringify(what),
+        });
+      } catch (error) {
+        // From another address, a host that is starting the API answers without
+        // the permission headers a browser needs, and the browser reports that as
+        // a failed request with no status. Treat it as "not up yet".
+        if (tokenAuth) return null;
+        throw error;
+      }
+    };
+    const notUp = (answer: Response | null) => answer === null || WAKING.has(answer.status);
     // A 502 or 503 comes from the host while the API wakes, not from the API, so
     // the request was not carried out and is safe to send again. Ask again every
     // few seconds: the API starts answering the moment it is up.
     let response = await send();
-    if (WAKING.has(response.status)) {
+    if (notUp(response)) {
       countWaiting(1);
       nudgeApi();
       try {
         const giveUpAt = Date.now() + WAKE_WAIT_MS;
-        while (WAKING.has(response.status) && Date.now() < giveUpAt) {
+        while (notUp(response) && Date.now() < giveUpAt) {
           await new Promise((resolve) => setTimeout(resolve, WAKE_RETRY_MS));
-          response = await send();
+          if (response === null && method !== "GET") {
+            // A failure with no status does not say whether a change went through.
+            // Wait with a harmless read until the API answers, then send it once.
+            const up = await send("/config", "GET", undefined);
+            response = up?.ok ? await send() : up;
+          } else {
+            response = await send();
+          }
         }
       } finally {
         countWaiting(-1);
       }
+    }
+    if (response === null) {
+      throw new ApiError(0, "The server could not be reached. Check your connection and try again.");
     }
     if (response.status === 204) return undefined as T;
     const data: unknown = await response.json().catch(() => null);
@@ -197,6 +248,11 @@ export function createClient(options: ClientOptions = {}) {
       throw new ApiError(response.status, messageFrom(data, `Request failed (${response.status})`));
     }
     return data as T;
+  }
+
+  function startSession(signedIn: SignedIn): User {
+    if (tokenAuth) keepToken(signedIn.token);
+    return signedIn;
   }
 
   return {
@@ -208,9 +264,13 @@ export function createClient(options: ClientOptions = {}) {
       return request<PublicConfig>("GET", "/config");
     },
     me: () => request<User>("GET", "/me"),
-    signInWithGoogle: (credential: string) => request<User>("POST", "/auth/google", { credential }),
-    signInForDevelopment: () => request<User>("POST", "/auth/dev", {}),
-    signOut: () => request<void>("POST", "/auth/logout"),
+    signInWithGoogle: (credential: string) =>
+      request<SignedIn>("POST", "/auth/google", { credential }).then(startSession),
+    signInForDevelopment: () => request<SignedIn>("POST", "/auth/dev", {}).then(startSession),
+    signOut: () => {
+      keepToken(null);
+      return request<void>("POST", "/auth/logout");
+    },
     setExplanationLanguage: (language: ExplanationLanguage) =>
       request<User>("PATCH", "/me", { explanation_language: language }),
 

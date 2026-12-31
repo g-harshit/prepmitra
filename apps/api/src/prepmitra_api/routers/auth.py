@@ -9,21 +9,25 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..deps import COOKIE_NAME, current_user, get_session, get_settings, make_session_token
-from ..schemas import DevSignIn, GoogleSignIn, PublicConfig, UserOut, UserUpdate
+from ..schemas import DevSignIn, GoogleSignIn, PublicConfig, SignedIn, UserOut, UserUpdate
 
 router = APIRouter(tags=["auth"])
 
 
-def _set_cookie(response: Response, settings: Settings, user: User) -> None:
+def _start_session(response: Response, settings: Settings, user: User) -> SignedIn:
+    """Sign the user in both ways: a cookie for a website on the API's own address,
+    and the same token in the answer for a website on another one."""
+    token = make_session_token(settings, user.id)
     response.set_cookie(
         COOKIE_NAME,
-        make_session_token(settings, user.id),
+        token,
         max_age=settings.session_days * 86400,
         httponly=True,
         samesite="lax",
         secure=settings.cookie_secure,
         path="/",
     )
+    return SignedIn(**UserOut.model_validate(user).model_dump(), token=token)
 
 
 def verify_google_credential(credential: str, client_id: str) -> dict:
@@ -47,13 +51,13 @@ def public_config(request: Request, settings: Settings = Depends(get_settings)) 
     )
 
 
-@router.post("/auth/google", response_model=UserOut)
+@router.post("/auth/google", response_model=SignedIn)
 def sign_in_with_google(
     body: GoogleSignIn,
     response: Response,
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
-) -> User:
+) -> SignedIn:
     if not settings.google_client_id:
         raise HTTPException(503, "Google sign-in is not set up on this server.")
     try:
@@ -73,17 +77,16 @@ def sign_in_with_google(
     user.email = claims["email"]
     user.name = claims.get("name") or user.name or claims["email"].split("@")[0]
     session.flush()
-    _set_cookie(response, settings, user)
-    return user
+    return _start_session(response, settings, user)
 
 
-@router.post("/auth/dev", response_model=UserOut)
+@router.post("/auth/dev", response_model=SignedIn)
 def sign_in_for_development(
     body: DevSignIn,
     response: Response,
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
-) -> User:
+) -> SignedIn:
     """Sign in without Google. Exists only when AUTH_DEV_LOGIN is on."""
     if not settings.auth_dev_login:
         raise HTTPException(404, "Not found.")
@@ -92,8 +95,7 @@ def sign_in_for_development(
         user = User(email=body.email, name=body.name)
         session.add(user)
         session.flush()
-    _set_cookie(response, settings, user)
-    return user
+    return _start_session(response, settings, user)
 
 
 @router.post("/auth/logout", status_code=204)

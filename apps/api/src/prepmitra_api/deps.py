@@ -55,7 +55,11 @@ def current_user(
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> User:
-    token = request.cookies.get(COOKIE_NAME)
+    # A website on another address sends the token itself. One on the API's own
+    # address (through a proxy) sends the cookie.
+    scheme, _, sent = request.headers.get("Authorization", "").partition(" ")
+    token = sent.strip() if scheme.lower() == "bearer" and sent.strip() else None
+    token = token or request.cookies.get(COOKIE_NAME)
     if not token:
         raise HTTPException(401, "Sign in to continue.")
     try:

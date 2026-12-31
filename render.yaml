@@ -63,8 +63,10 @@ services:
         value: "false"
       - key: COOKIE_SECURE
         value: "true"
+      # The website's address, which may call this API from a browser. The second
+      # one is the trial site and goes once it has replaced the first.
       - key: WEB_ORIGIN
-        value: https://prepmitra.onrender.com
+        value: https://prepmitra.onrender.com,https://prepmitra-web.onrender.com
 
   - type: web
     name: prepmitra
@@ -104,10 +106,6 @@ services:
         - pnpm-workspace.yaml
         - .node-version
     routes:
-      # The browser talks to one address. Render passes /v1 on to the API.
-      - type: rewrite
-        source: /v1/*
-        destination: https://prepmitra-api.onrender.com/v1/*
       # Addresses from before the site was plain files: /mocks/<id>, /practice/<id>.
       - type: rewrite
         source: /mocks/*

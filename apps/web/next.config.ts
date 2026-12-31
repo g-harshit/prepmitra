@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
   env: {
     // Lets the browser ask a sleeping API to wake at its own address (see api-client).
     NEXT_PUBLIC_API_WAKE_URL: `${apiUrl}/health`,
+    // Set only for the exported site: the browser then calls the API directly.
+    NEXT_PUBLIC_API_URL: staticExport ? apiUrl : "",
   },
   transpilePackages: ["@prepmitra/api-client"],
   turbopack: {

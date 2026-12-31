@@ -36,6 +36,14 @@ class UserOut(Out):
     explanation_language: ExplanationLanguage
 
 
+class SignedIn(UserOut):
+    """The user, and the session token for a website that calls the API from another
+    address. There a cookie would be a third-party cookie, which browsers block, so
+    the website keeps this and sends it as "Authorization: Bearer <token>"."""
+
+    token: str
+
+
 class UserUpdate(BaseModel):
     explanation_language: ExplanationLanguage
 

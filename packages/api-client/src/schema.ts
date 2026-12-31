@@ -1309,6 +1309,30 @@ export interface components {
             /** Responses */
             responses: components["schemas"]["ResponseIn"][];
         };
+        /**
+         * SignedIn
+         * @description The user, and the session token for a website that calls the API from another
+         *     address. There a cookie would be a third-party cookie, which browsers block, so
+         *     the website keeps this and sends it as "Authorization: Bearer <token>".
+         */
+        SignedIn: {
+            /** Email */
+            email: string;
+            /**
+             * Explanation Language
+             * @enum {string}
+             */
+            explanation_language: "english" | "hinglish";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Token */
+            token: string;
+        };
         /** UploadTarget */
         UploadTarget: {
             /** Headers */
@@ -1411,7 +1435,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserOut"];
+                    "application/json": components["schemas"]["SignedIn"];
                 };
             };
             /** @description Validation Error */
@@ -1444,7 +1468,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserOut"];
+                    "application/json": components["schemas"]["SignedIn"];
                 };
             };
             /** @description Validation Error */

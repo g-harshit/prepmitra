@@ -739,3 +739,44 @@ def test_saving_the_answer_sheet_is_a_handful_of_queries(harness):
     assert len(updates) == 1, "every changed answer goes to the database together"
     assert save_queries <= 12, save_queries
     assert confirm_queries <= 14, confirm_queries
+
+
+def test_a_website_on_another_address_signs_in_with_a_token(harness):
+    """The hosted website is plain files on one address and the API is on another.
+    A cookie between the two is a third-party cookie, which browsers block."""
+    from fastapi.testclient import TestClient
+
+    visitor = TestClient(harness.app)
+    signed_in = visitor.post("/v1/auth/dev", json={"email": "token@example.com", "name": "T"})
+    assert signed_in.status_code == 200, signed_in.text
+    token = signed_in.json()["token"]
+    assert signed_in.json()["email"] == "token@example.com"
+
+    # A browser there sends no cookie, only the token.
+    bare = TestClient(harness.app)
+    assert bare.get("/v1/me").status_code == 401
+    me = bare.get("/v1/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200 and me.json()["email"] == "token@example.com"
+    assert "token" not in me.json(), "the token is given once, at sign-in"
+    assert bare.get("/v1/mocks", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    forged = bare.get("/v1/me", headers={"Authorization": "Bearer not-a-token"})
+    assert forged.status_code == 401
+
+    # The browser first asks whether that address may send the token at all.
+    origin = harness.settings.web_origin.split(",")[0]
+    asked = bare.options(
+        "/v1/mocks",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+    assert asked.status_code == 200
+    assert asked.headers["access-control-allow-origin"] == origin
+    assert "authorization" in asked.headers["access-control-allow-headers"].lower()
+    stranger = bare.options(
+        "/v1/mocks",
+        headers={"Origin": "https://elsewhere.example", "Access-Control-Request-Method": "GET"},
+    )
+    assert "access-control-allow-origin" not in stranger.headers
