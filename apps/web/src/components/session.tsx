@@ -3,6 +3,7 @@
 import type { PublicConfig, User } from "@prepmitra/api-client";
 import { ApiError } from "@prepmitra/api-client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import Script from "next/script";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
@@ -100,7 +101,17 @@ function SignInControls({
         <p className="hint">Sign-in is not set up on this server yet.</p>
       )}
       <ErrorNotice message={error} />
-      <p className="hint">Free while it is being tested. You choose your exam after signing in.</p>
+      <p className="hint max-w-[46ch]">
+        Free while it is being tested. By signing in you agree to the{" "}
+        <Link href="/terms" className="underline underline-offset-4">
+          terms
+        </Link>{" "}
+        and the{" "}
+        <Link href="/privacy" className="underline underline-offset-4">
+          privacy policy
+        </Link>
+        .
+      </p>
     </>
   );
 }
@@ -147,7 +158,10 @@ function Header({ user, onSignOut }: { user: User; onSignOut: () => void }) {
 }
 
 /** Shows the sign-in screen until there is a session, then the app. */
+const PUBLIC_PAGES = /^\/(privacy|terms)\/?$/;
+
 export function SessionGate({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -188,6 +202,9 @@ export function SessionGate({ children }: { children: React.ReactNode }) {
     rememberSignedIn(true);
     setUser(me);
   }, []);
+
+  // The privacy policy and terms are for anyone, signed in or not.
+  if (PUBLIC_PAGES.test(pathname)) return <>{children}</>;
 
   if (!user) {
     // A visitor sees the page at once, even while the server is waking: only the

@@ -241,3 +241,21 @@ body {
     transform: none;
   }
 }
+
+/* ---------- the privacy and terms pages ---------- */
+.legal h2 {
+  margin-top: 1rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.legal ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.legal a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { Bubble, MarksBar, Wordmark } from "@/components/ui";
@@ -551,6 +552,14 @@ export function Landing({ signIn }: { signIn: React.ReactNode }) {
         are solved a second time and dropped where the two disagree. Any of it can still be wrong, so check
         anything that surprises you against your notes. Practice questions are practice, not predictions of
         the exam.
+        <span className="mt-4 flex gap-4">
+          <Link href="/privacy" className="underline underline-offset-4">
+            Privacy
+          </Link>
+          <Link href="/terms" className="underline underline-offset-4">
+            Terms
+          </Link>
+        </span>
       </footer>
     </main>
   );
