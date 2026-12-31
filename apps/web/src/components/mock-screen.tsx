@@ -2,7 +2,7 @@
 
 import type { Mock } from "@prepmitra/api-client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { AnswerSheet } from "@/components/answer-grid";
@@ -63,7 +63,7 @@ function Steps({ status }: { status: string }) {
 }
 
 export function MockScreen() {
-  const { id } = useParams<{ id: string }>();
+  const id = useSearchParams().get("id") ?? "";
   const [mock, setMock] = useState<Mock | null>(null);
   const [error, setError] = useState<string | null>(null);
 

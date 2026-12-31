@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ErrorNotice } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { mockHref } from "@/lib/links";
 
 const POLL_MS = 3000;
 
@@ -134,7 +135,7 @@ function Row({ item, showMock }: { item: Belief; showMock: boolean }) {
       {item.correction && <p className="max-w-[68ch] text-ink-soft">{item.correction}</p>}
       <p className="hint flex flex-wrap items-center gap-x-3 gap-y-1">
         {showMock ? (
-          <Link href={`/mocks/${item.mock_id}`} className="underline decoration-rule underline-offset-4">
+          <Link href={mockHref(item.mock_id)} className="underline decoration-rule underline-offset-4">
             {item.mock_title || "Mock"}, question {item.question_number}
           </Link>
         ) : (

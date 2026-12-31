@@ -1,8 +1,12 @@
 # Render Blueprint: the website and the API. The database is on Aiven, so it is
 # not defined here. See docs/deploy.md.
 #
-# Both services use the free plan, which sleeps after 15 minutes without visitors
-# and takes a while to wake. Change `plan` to `0.5c-512mb` to keep one awake.
+# The website is plain files on Render's CDN, which is free and never sleeps. The
+# API is a free web service, which Render puts to sleep after 15 minutes without a
+# request, so it requests itself every few minutes to stay awake (KEEP_AWAKE_URLS).
+# One service awake all month uses 744 of the 750 free hours a workspace gets, so
+# there is no room for a second free web service. To stop depending on that, change
+# the API's `plan` to a paid one.
 
 services:
   - type: web
@@ -49,13 +53,12 @@ services:
         value: "true"
       - key: EMBEDDED_WORKER
         value: "false"
-      # While the API is awake it requests itself and the website every four
-      # minutes from 2 pm to 1 am India time, so neither goes to sleep mid-session.
-      # The first visit after a quiet spell still has to wake them (about a minute).
+      # The API requests itself every four minutes, all day, so Render never finds
+      # it idle. "00:00-00:00" means the whole day.
       - key: KEEP_AWAKE_URLS
-        value: https://prepmitra-api.onrender.com/health,https://prepmitra.onrender.com/
+        value: https://prepmitra-api.onrender.com/health
       - key: KEEP_AWAKE_HOURS
-        value: "14:00-01:00"
+        value: "00:00-00:00"
       - key: AUTH_DEV_LOGIN
         value: "false"
       - key: COOKIE_SECURE
@@ -84,3 +87,36 @@ services:
       # The website passes /v1 requests on to the API. Read when the site is built.
       - key: API_URL
         value: https://prepmitra-api.onrender.com
+
+  # The website as plain files, while it is tried out beside the old one.
+  - type: web
+    name: prepmitra-web
+    runtime: static
+    buildCommand: pnpm install --frozen-lockfile --prod=false && API_URL=https://prepmitra-api.onrender.com NEXT_OUTPUT=export pnpm --filter @prepmitra/web build
+    staticPublishPath: ./apps/web/out
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - apps/web/**
+        - packages/api-client/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .node-version
+    routes:
+      # The browser talks to one address. Render passes /v1 on to the API.
+      - type: rewrite
+        source: /v1/*
+        destination: https://prepmitra-api.onrender.com/v1/*
+      # Addresses from before the site was plain files: /mocks/<id>, /practice/<id>.
+      - type: rewrite
+        source: /mocks/*
+        destination: /moved/index.html
+      - type: rewrite
+        source: /practice/*
+        destination: /moved/index.html
+    headers:
+      # Next.js names these files after their contents, so they never change.
+      - path: /_next/static/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable

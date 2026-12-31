@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { ErrorNotice } from "@/components/ui";
 import { api, errorMessage, formatDate } from "@/lib/api";
+import { practiceHref } from "@/lib/links";
 
 const SIZES = [10, 15, 20];
 
@@ -34,7 +35,7 @@ export function PracticeList({ mockId, empty }: { mockId?: string; empty?: strin
       {sets.map((set) => (
         <li key={set.id}>
           <Link
-            href={`/practice/${set.id}`}
+            href={practiceHref(set.id)}
             className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-desk"
           >
             <span className="min-w-0">
@@ -65,7 +66,7 @@ export function PracticePanel({ mock, aiEnabled }: { mock: Mock; aiEnabled: bool
     setError(null);
     try {
       const made = await api.createPracticeSet({ mock_id: mock.id, size });
-      router.push(`/practice/${made.id}`);
+      router.push(practiceHref(made.id));
     } catch (e) {
       setError(errorMessage(e));
       setMaking(false);

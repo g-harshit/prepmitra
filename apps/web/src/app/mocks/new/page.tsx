@@ -9,6 +9,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useSession } from "@/components/session";
 import { ActionBar, ErrorNotice } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
+import { mockHref } from "@/lib/links";
 
 const LAST_PAPER_KEY = "prepmitra:last-paper";
 
@@ -179,7 +180,7 @@ export default function NewMock() {
       setProgress("Starting…");
       await api.startMock(created.mock.id);
       rememberPaper(paperId);
-      router.push(`/mocks/${created.mock.id}`);
+      router.push(mockHref(created.mock.id));
     } catch (e) {
       setError(errorMessage(e));
       setProgress(null);

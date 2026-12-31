@@ -656,6 +656,8 @@ def test_keep_awake_hours_can_run_past_midnight():
     assert within_hours(at(4, 0), "09:00-18:00", india) and not within_hours(
         at(13, 0), "09:00-18:00", india
     )
+    # The same start and end means all day.
+    assert all(within_hours(at(hour), "00:00-00:00", india) for hour in range(24))
 
 
 def test_pages_do_not_query_the_database_once_per_question(harness):

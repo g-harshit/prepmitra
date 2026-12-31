@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ErrorNotice, StatusTag } from "@/components/ui";
 import { api, errorMessage, formatDate, percent } from "@/lib/api";
+import { mockHref } from "@/lib/links";
 
 const NEXT_STEP: Record<string, string> = {
   questions_ready: "Check the questions",
@@ -174,7 +175,7 @@ export default function Dashboard() {
               {latest.score}
               <span className="display ml-3 text-2xl text-ink-soft">of {latest.max_score}</span>
             </p>
-            <Link href={`/mocks/${latest.id}`} className="btn btn-small btn-quiet -ml-2 self-start">
+            <Link href={mockHref(latest.id)} className="btn btn-small btn-quiet -ml-2 self-start">
               Open this report
             </Link>
           </div>
@@ -197,7 +198,7 @@ export default function Dashboard() {
             return (
               <li key={mock.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3.5">
                 <div className="min-w-0 flex-1 basis-56">
-                  <Link href={`/mocks/${mock.id}`} className="font-semibold underline-offset-4 hover:underline">
+                  <Link href={mockHref(mock.id)} className="font-semibold underline-offset-4 hover:underline">
                     {mock.title || `${mock.paper_name} mock`}
                   </Link>
                   <p className="hint">
@@ -214,7 +215,7 @@ export default function Dashboard() {
                 )}
                 <div className="flex items-center gap-1">
                   {NEXT_STEP[mock.status] && (
-                    <Link href={`/mocks/${mock.id}`} className="btn btn-small">
+                    <Link href={mockHref(mock.id)} className="btn btn-small">
                       {NEXT_STEP[mock.status]}
                     </Link>
                   )}

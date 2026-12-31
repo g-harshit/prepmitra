@@ -24,8 +24,11 @@ def _parse_hours(text: str) -> tuple[time, time]:
 
 
 def within_hours(now: datetime, hours: str, utc_offset: str) -> bool:
-    """Whether ``now`` falls inside the local-time window, which may pass midnight."""
+    """Whether ``now`` falls inside the local-time window, which may pass midnight.
+    The same start and end means the whole day."""
     start, end = _parse_hours(hours)
+    if start == end:  # "00:00-00:00": the whole day
+        return True
     local = now.astimezone(_parse_offset(utc_offset)).time()
     if start <= end:
         return start <= local < end

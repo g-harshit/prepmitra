@@ -2,11 +2,12 @@
 
 import type { OptionKey, PracticeItem, PracticeSet } from "@prepmitra/api-client";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ActionBar, Bubble, type BubbleState, ErrorNotice, MarksBar, Notes } from "@/components/ui";
 import { api, errorMessage, OPTION_KEYS } from "@/lib/api";
+import { mockHref } from "@/lib/links";
 
 const POLL_MS = 3000;
 
@@ -212,7 +213,7 @@ function Result({ set }: { set: PracticeSet }) {
 /* ---------- the screen ---------- */
 
 export function PracticeScreen() {
-  const { id } = useParams<{ id: string }>();
+  const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
   const [set, setSet] = useState<PracticeSet | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -264,7 +265,7 @@ export function PracticeScreen() {
     if (!set) return;
     try {
       await api.deletePracticeSet(set.id);
-      router.push(set.mock_id ? `/mocks/${set.mock_id}` : "/practice");
+      router.push(set.mock_id ? mockHref(set.mock_id) : "/practice");
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -276,7 +277,7 @@ export function PracticeScreen() {
 
   const finished = set.status === "finished";
   const answered = set.items.filter((item) => item.chosen_option).length;
-  const back = set.mock_id ? { href: `/mocks/${set.mock_id}`, label: "Back to the mock" } : { href: "/practice", label: "All practice tests" };
+  const back = set.mock_id ? { href: mockHref(set.mock_id), label: "Back to the mock" } : { href: "/practice", label: "All practice tests" };
 
   return (
     <div className="flex flex-col gap-6">
